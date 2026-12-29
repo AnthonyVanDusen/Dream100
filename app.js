@@ -1,4 +1,4 @@
-/* Dream 100 screens. */
+/* Dream100 screens. */
 (function () {
   'use strict';
   const E = window.Engine, S = window.Store, $ = id => document.getElementById(id), DEMO = !!window.D100_DEMO;
@@ -127,7 +127,7 @@
     put($('tabs'), TABS.map(t => '<button type="button" data-tab="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + I(t[2]) + t[1] + '</button>').join(''));
     put($('space'), S.data.spaces.map(s => '<option value="' + esc(s.id) + '"' + (s.id === space().id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '<option value="+">Add a location\u2026</option>');
     for (const t of TABS) $('v-' + t[0]).hidden = ui.tab !== t[0];
-    put($('banner'), S.saveFailed ? '<div class="banner">This browser is not letting Dream 100 save. Private windows do this. Export a backup before you close it.<button class="text" data-do="backup">Export backup</button></div>' : DEMO ? '<div class="banner">' + window.D100_DEMO + '</div>' : '');
+    put($('banner'), S.saveFailed ? '<div class="banner">This browser is not letting Dream100 save. Private windows do this. Export a backup before you close it.<button class="text" data-do="backup">Export backup</button></div>' : DEMO ? '<div class="banner">' + window.D100_DEMO + '</div>' : '');
     ({ day: paintDay, biz: paintBiz, lists: paintLists, past: paintPast, set: paintSet })[ui.tab]();
   }
 
@@ -139,7 +139,7 @@
       + (total ? '<div class="sum"><div><b>' + total + '</b>' + (total === 1 ? 'stop' : 'stops') + (done ? ', ' + done + ' checked' : '') + '</div><div><b>' + E.span(t.drive) + '</b>driving, ' + E.miles(t.dist) + '</div><div><b>' + E.clock(t.done) + '</b>' + (t.home ? 'back' : 'finished') + '</div><div><b>' + m.stops.filter(b => !r.marks[b.id]).reduce((n, b) => n + boxes(b), 0) + '</b>treat boxes' + (done ? ' left' : '') + '</div></div>' : ''));
 
     let h = ''; $('v-day').classList.toggle('nobiz', !mine('biz').length);
-    if (!mine('biz').length) h = '<div class="empty"><h2>Start with your spreadsheet</h2><p>Bring in every business at once. Dream 100 finds each address on the map and makes a set list for each city or area.</p><div class="row"><button class="btn go" data-do="import">' + I('up') + 'Import spreadsheet</button><button class="btn" data-do="newbiz">Add one by hand</button></div><button class="text" data-do="sample">Look around with sample stops first</button></div>';
+    if (!mine('biz').length) h = '<div class="empty"><h2>Start with your spreadsheet</h2><p>Bring in every business at once. Dream100 finds each address on the map and makes a set list for each city or area.</p><div class="row"><button class="btn go" data-do="import">' + I('up') + 'Import spreadsheet</button><button class="btn" data-do="newbiz">Add one by hand</button></div><button class="text" data-do="sample">Look around with sample stops first</button></div>';
     else {
       h += '<div class="tools"><button class="btn small" data-do="addstop">' + I('plus') + 'Add a stop</button>' + (total ? '<button class="btn small" data-do="whole">Send route to maps</button>' : '') + seg() + '</div>';
       if (hol) h += '<div class="notice">' + esc(hol) + '. Regular hours are shown, so call ahead: many places change them.</div>';
@@ -235,7 +235,7 @@
   function paintSet() {
     const s = space(), c = S.cloud;
     put($('v-set'), '<h1>Settings</h1><div class="lists"><div class="panel"><h2>' + esc(s.name) + '</h2><p><strong>Start from:</strong> ' + (s.start ? esc((s.start.label ? s.start.label + ', ' : '') + s.start.address) : 'Not set') + '</p><p>Leave at ' + E.clock(E.toMin(s.leave)) + ', ' + s.stay + ' min per stop, ' + (s.back === false ? 'finish at the last stop' : 'return to start') + '</p><div class="row"><button class="btn small" data-do="editspace">Edit location</button><button class="btn small" data-do="newspace">' + I('plus') + 'Add location</button></div><p class="muted">Each location keeps its own businesses, set lists and visits.</p></div>'
-      + '<div class="panel"><h2>Directions open in</h2><div>' + seg() + '</div><p class="muted">Switch any time. Both show live traffic once you\u2019re driving; times in Dream 100 are normal driving times without traffic.</p></div>'
+      + '<div class="panel"><h2>Directions open in</h2><div>' + seg() + '</div><p class="muted">Switch any time. Both show live traffic once you\u2019re driving; times in Dream100 are normal driving times without traffic.</p></div>'
       + '<div class="panel"><h2>Your data</h2><div class="row"><button class="btn small" data-do="import">Import spreadsheet</button><button class="btn small" data-do="csv">Export spreadsheet</button><button class="btn small" data-do="backup">Save backup</button><button class="btn small" data-do="restore">Restore backup</button></div></div>'
       + '<div class="panel"><h2>Phone, computer and team</h2>' + (c ? c.panel(esc) : '<p>Everything is saved in this browser on this device only. ' + (DEMO ? 'The website version will share between devices once sign-in is set up.' : 'Use a backup to copy it to another device until shared sign-in is switched on.') + '</p>') + '</div></div><p class="muted" style="font-size:14px">Map: OpenFreeMap, OpenMapTiles. Roads, places and drive times: OpenStreetMap contributors and FOSSGIS. Addresses: US Census Bureau.</p>');
   }
@@ -435,7 +435,7 @@
   // ---------- spreadsheet ----------
   function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); }); }
   function importBox() {
-    dialog('Import spreadsheet', '<label class="fld">Excel, CSV or Dream 100 file<input type="file" id="f-file" accept=".xlsx,.csv,.tsv,.txt,.json,application/json"></label><label class="fld">Or copy the rows, headings included, and paste them here<textarea id="f-paste"></textarea></label><div data-tabs></div><div data-map></div>', '<button class="btn main" type="submit" disabled>Import</button>', h => {
+    dialog('Import spreadsheet', '<label class="fld">Excel, CSV or Dream100 file<input type="file" id="f-file" accept=".xlsx,.csv,.tsv,.txt,.json,application/json"></label><label class="fld">Or copy the rows, headings included, and paste them here<textarea id="f-paste"></textarea></label><div data-tabs></div><div data-map></div>', '<button class="btn main" type="submit" disabled>Import</button>', h => {
       const { q, qa, d, close } = h, go = q('[type=submit]'); let rows = null, map = {};
       const show = () => {
         const head = rows[0].map((x, i) => String(x || '').trim() || 'Column ' + (i + 1)); map = E.guessColumns(rows[0]);
@@ -499,14 +499,14 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
   function loadSaved(x) {
-    if (!x || x.app !== 'dream100' || !S.COLS.every(c => Array.isArray(x[c]))) return toast('That isn\u2019t a Dream 100 file');
+    if (!x || x.app !== 'dream100' || !S.COLS.every(c => Array.isArray(x[c]))) return toast('That isn\u2019t a Dream100 file');
     const undo = S.act(() => { const mineEmpty = !mine('biz').length && !mine('lists').length ? space() : null; for (const c of S.COLS) for (const o of x[c]) if (o && typeof o.id === 'string') S.put(c, o, true); if (x.spaces[0]) S.setPref('space', x.spaces[0].id); if (mineEmpty && x.spaces[0] && mineEmpty.id !== x.spaces[0].id) S.del('spaces', mineEmpty.id, true); });
     ui.tab = 'day'; paint(); plan(); Geo.run(); scrollTo(0, 0); toast(plural(x.biz.length, 'business', 'businesses') + ' and ' + plural(x.lists.length, 'set list') + ' loaded', [['Undo', undo]]);
   }
   function restoreBox() {
     dialog('Restore backup', '<label class="fld">Backup file<input type="file" id="f-file" accept=".json"></label><p>Businesses, lists and visits in the backup are added. Anything here with the same record is replaced.</p>', '<button class="btn main" type="submit">Restore</button>', ({ q, d, close }) => {
       d._submit = async () => { const f = q('#f-file').files[0]; if (!f) return toast('Pick the backup file first');
-        try { const x = JSON.parse(await f.text()); close(); loadSaved(x); } catch (e) { toast('That isn\u2019t a Dream 100 file'); } };
+        try { const x = JSON.parse(await f.text()); close(); loadSaved(x); } catch (e) { toast('That isn\u2019t a Dream100 file'); } };
     });
   }
 

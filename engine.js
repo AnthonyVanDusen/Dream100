@@ -1,4 +1,4 @@
-/* Dream 100 engine: opening hours, route order, map links, spreadsheet rows. No page code in here. */
+/* Dream100 engine: opening hours, route order, map links, spreadsheet rows. No page code in here. */
 (function (root) {
   'use strict';
   const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
