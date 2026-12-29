@@ -1,0 +1,90 @@
+/* Outside help: drive times (OSRM on OpenStreetMap roads), address and business lookup (US Census, OpenStreetMap). */
+(function () {
+  'use strict';
+  const E = window.Engine, OSRM = 'https://routing.openstreetmap.de/routed-car', NOM = 'https://nominatim.openstreetmap.org/search', KEY = 'dream100.drive';
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function getJson(url, ms) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 12000);
+    try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+  }
+  // Both free services ask for no more than one request a second
+  const gate = gap => { let chain = Promise.resolve(); return fn => { const p = chain.then(fn); chain = p.catch(() => {}).then(r => r === null ? 0 : wait(gap)); return p; }; };
+  const roadGate = gate(1050), findGate = gate(1100);
+
+  // ---------- drive times ----------
+  const k = p => p.lat.toFixed(5) + ',' + p.lng.toFixed(5), pair = (a, b) => k(a) + '>' + k(b);
+  let cache = {}; try { cache = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  const save = () => { try { const ks = Object.keys(cache); if (ks.length > 12000) for (const x of ks.slice(0, ks.length - 9000)) delete cache[x]; localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) {} };
+  const paths = new Map(); let downUntil = 0;
+  const Drive = {
+    seed(o) { for (const x in o.pairs) if (!cache[x]) cache[x] = o.pairs[x]; for (const x in o.paths || {}) paths.set(x, o.paths[x]); },
+    // [seconds, metres, fromRoads]
+    leg(a, b) { if (k(a) === k(b)) return [0, 0, true]; const c = cache[pair(a, b)]; return c ? [c[0], c[1], true] : E.estimate(a, b).concat(false); },
+    // Fetch whatever is missing between these points. Resolves true when every pair came from real roads.
+    async load(pts) {
+      const u = [...new Map(pts.map(p => [k(p), p])).values()], miss = () => u.some(a => u.some(b => a !== b && !cache[pair(a, b)]));
+      if (u.length < 2 || !miss()) return true;
+      if (Date.now() < downUntil) return false;
+      try {
+        const size = 45; // blocks, so long lists stay inside the service's limit
+        for (let i = 0; i < u.length; i += size) for (let j = 0; j < u.length; j += size) {
+          const A = u.slice(i, i + size), B = u.slice(j, j + size);
+          if (!A.some(a => B.some(b => a !== b && !cache[pair(a, b)]))) continue;
+          const same = i === j, all = same ? A : A.concat(B);
+          const q = same ? '' : '&sources=' + A.map((_, x) => x).join(';') + '&destinations=' + B.map((_, x) => x + A.length).join(';');
+          const need = () => A.some(a => B.some(b => a !== b && !cache[pair(a, b)]));
+          const d = await roadGate(() => !need() ? null : getJson(OSRM + '/table/v1/driving/' + all.map(p => p.lng.toFixed(5) + ',' + p.lat.toFixed(5)).join(';') + '?annotations=duration,distance&generate_hints=false' + q, 20000));
+          if (d === null) continue;
+          if (d.code !== 'Ok') throw new Error(d.code);
+          A.forEach((a, x) => B.forEach((b, y) => { if (a !== b && d.durations[x][y] != null) cache[pair(a, b)] = [Math.round(d.durations[x][y]), Math.round(d.distances[x][y])]; }));
+        }
+        save(); return !miss();
+      } catch (e) { downUntil = Date.now() + 45000; return false; }
+    },
+    retry() { downUntil = 0; },
+    pathNow: pts => paths.get(pts.map(k).join('|')),
+    // The line along the roads for the map
+    async path(pts, stale) {
+      const key = pts.map(k).join('|'); if (paths.has(key)) return paths.get(key);
+      if (pts.length < 2 || pts.length > 95 || Date.now() < downUntil) return null;
+      try {
+        const d = await roadGate(() => stale && stale() ? null : getJson(OSRM + '/route/v1/driving/' + pts.map(p => p.lng.toFixed(5) + ',' + p.lat.toFixed(5)).join(';') + '?overview=full&geometries=geojson&generate_hints=false', 20000));
+        if (d === null) return null;
+        const c = d.routes[0].geometry.coordinates; paths.set(key, c); return c;
+      } catch (e) { return null; }
+    }
+  };
+
+  // ---------- finding places ----------
+  function census(address) { // answers script requests only, no key needed; US street addresses
+    return new Promise((ok, no) => {
+      const cb = 'd100geo' + Math.random().toString(36).slice(2), s = document.createElement('script');
+      const done = (f, v) => { clearTimeout(t); delete window[cb]; s.remove(); f(v); }, t = setTimeout(() => { window[cb] = () => {}; no(new Error('timeout')); s.remove(); }, 15000);
+      window[cb] = d => { const m = d && d.result && d.result.addressMatches && d.result.addressMatches[0]; done(ok, m ? { lat: m.coordinates.y, lng: m.coordinates.x, address: tidy(m.matchedAddress) } : null); };
+      s.onerror = () => done(no, new Error('offline'));
+      s.src = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?benchmark=Public_AR_Current&format=jsonp&callback=' + cb + '&address=' + encodeURIComponent(address);
+      document.head.appendChild(s);
+    });
+  }
+  const tidy = s => String(s).toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/, ([A-Za-z]{2}), (\d{5})/, (_, a, z) => ', ' + a.toUpperCase() + ' ' + z).replace(/(\d)(St|Nd|Rd|Th)\b/g, (_, n, x) => n + x.toLowerCase());
+  function place(r) {
+    const a = r.address || {}, x = r.extratags || {}, st = (a['ISO3166-2-lvl4'] || '').replace(/^US-/, '') || a.state || '';
+    const line = [[a.house_number, a.road].filter(Boolean).join(' '), a.city || a.town || a.village || a.hamlet || a.suburb, [st, a.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    const raw = x.opening_hours || '';
+    return { name: r.name || '', address: line || r.display_name, lat: +r.lat, lng: +r.lon, phone: x.phone || x['contact:phone'] || '', website: x.website || x['contact:website'] || '', rawHours: raw, hours: raw ? E.parseHours(raw, { osm: true }) : null, hoursChecked: x['check_date:opening_hours'] || x.check_date || '', kind: String(r.type || '').replace(/_/g, ' ') };
+  }
+  const Find = {
+    async search(q, near) {
+      let box = ''; if (near) box = '&viewbox=' + [near.lng - 0.8, near.lat + 0.6, near.lng + 0.8, near.lat - 0.6].map(v => v.toFixed(3)).join(',');
+      return (await findGate(() => getJson(NOM + '?format=jsonv2&addressdetails=1&extratags=1&limit=6&countrycodes=us&q=' + encodeURIComponent(q) + box))).map(place);
+    },
+    async address(text) {
+      let down = 0;
+      try { const r = await census(text); if (r) return r; } catch (e) { down++; }
+      try { const r = await Find.search(text); if (r[0]) return r[0]; } catch (e) { down++; }
+      if (down === 2) throw new Error('offline');
+      return null;
+    }
+  };
+  window.Drive = Drive; window.Find = Find;
+})();

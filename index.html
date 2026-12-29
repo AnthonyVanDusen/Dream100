@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dream 100</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Plan visit rounds, keep set lists, and drive every stop in the shortest order.">
+<meta name="theme-color" content="#ffdd2e">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Dream 100">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Dream 100 <span>Tip Top K9</span></div>
+  <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+  <button type="button" class="find" data-do="search" aria-label="Search every business"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search</span></button>
+  <label class="sr" for="space">Location</label>
+  <select id="space"></select>
+</header>
+<div id="banner"></div>
+<main id="main">
+  <section id="v-day" hidden>
+    <div id="mapbox" aria-label="Map of this round"></div>
+    <div class="dayside"><div id="dayhead" class="dayhead"></div><div id="daylist" class="daylist"></div><div id="nextbar"></div></div>
+  </section>
+  <section id="v-biz" class="view" hidden></section>
+  <section id="v-lists" class="view" hidden></section>
+  <section id="v-past" class="view" hidden></section>
+  <section id="v-set" class="view" hidden></section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="config.js"></script>
+<script src="engine.js"></script>
+<script src="store.js"></script>
+<script src="services.js"></script>
+<script src="map.js"></script>
+<script src="cloud.js"></script>
+<script src="sample.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
