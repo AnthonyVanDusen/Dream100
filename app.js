@@ -62,12 +62,15 @@
     if (!space()) return;
     const r = run(), { go } = sort(r); if (!go.length) { if (r.order.length) { r.order = []; r.plan = ''; S.put('runs', structuredClone(r)); } return; }
     const key = planKey(r, go), src = r.roads === false && ui.roads;
-    if (r.plan === key && !force && !src) return;
-    const turn = ++planning, start = startOf(r), pts = (start ? [start] : []).concat(go);
+    const start = startOf(r), pts = (start ? [start] : []).concat(go), known = pts.every(a => pts.every(b => a === b || Drive.leg(a, b)[2])), settled = r.plan === key && !force && !src;
+    if (settled && known) return;
+    const turn = ++planning;
     // Show an order right away from rough distances, then settle it with real road times
-    if (!pts.every(a => pts.every(b => a === b || Drive.leg(a, b)[2]))) { ui.busy = true; const q = structuredClone(r); q.order = solve(r, go); S.put('runs', q, true); paintDay(); }
+    if (settled) { ui.busy = true; paintDay(); } // planned on another device: the order stands, only the times are missing here
+    else if (!known) { ui.busy = true; const q = structuredClone(r); q.order = solve(r, go); S.put('runs', q, true); paintDay(); }
     const roads = await Drive.load(pts); if (turn !== planning) return;
     ui.busy = false; ui.roads = roads;
+    if (settled) { if (ui.tab === 'day') paintDay(); return; }
     const cur = run(); if (cur.id !== r.id || planKey(cur, sort(cur).go) !== key) return plan();
     const o = solve(cur, go), n = structuredClone(cur); n.order = o; n.plan = key; n.roads = roads; S.put('runs', n);
   }
