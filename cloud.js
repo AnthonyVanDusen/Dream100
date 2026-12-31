@@ -40,6 +40,8 @@
         Cloud.ready = true; S.emit();
       }, fail)); stop.push(() => live.forEach(f => f()));
     },
+    // Businesses still only on this device, from before signing in
+    waiting: () => S.localCopy().biz.filter(b => b.space !== 'sample').length,
     ref: (col, o) => col === 'spaces' ? db.collection('spaces').doc(o.id) : db.collection('spaces').doc(o.space).collection(col).doc(o.id),
     write(col, o) {
       if (col === 'spaces' && !o.emails) { o.emails = [Cloud.user.email]; o.owners = [Cloud.user.email]; }
@@ -50,8 +52,8 @@
     panel(esc) {
       const b = (a, t, c) => '<button class="btn small ' + (c || '') + '" type="button" data-cloud="' + a + '">' + t + '</button>';
       if (!Cloud.user) return '<p>' + ({ loading: 'Connecting\u2026', verify: 'Check your email for a link from Dream100, tap it, then press the button.', offline: 'The shared copy can\u2019t be reached right now. This device keeps working on its own copy.', out: 'Sign in to see the same businesses on your phone, your computer and your teammates\u2019 phones.' }[Cloud.state] || '') + '</p>' + (Cloud.state === 'out' ? '<div class="row">' + b('in', 'Sign in with Google', 'go') + (window.D100_CLOUD.mail ? b('mail', 'Use email and password') : '') + '</div>' : Cloud.state === 'verify' ? '<div class="row">' + b('verified', 'I tapped the link', 'go') + b('out', 'Start over') + '</div>' : '');
-      const s = S.get('spaces', S.prefs.space) || S.data.spaces[0] || { emails: [], owners: [] }, own = (s.owners || []).includes(Cloud.user.email), loc = S.localCopy().biz.length;
-      return '<p>Signed in as ' + esc(Cloud.user.email) + '.' + (Cloud.state === 'offline' ? ' Offline: changes will sync later.' : Cloud.state === 'denied' ? ' This account isn\u2019t allowed in yet.' : '') + '</p>' + (loc ? '<p>' + loc + ' businesses are saved only on this device.</p>' + b('up', 'Move them to the shared copy', 'go') : '') + '<h3>Who can see ' + esc(s.name || 'this location') + '</h3><ul class="plainlist">' + (s.emails || []).map(e => '<li><span class="grow">' + esc(e) + ((s.owners || []).includes(e) ? ' <span class="tag">Manager</span>' : '') + '</span>' + (own && e !== Cloud.user.email ? '<button class="text" type="button" data-cloud="role:' + esc(e) + '">' + ((s.owners || []).includes(e) ? 'Make worker' : 'Make manager') + '</button><button class="text bad" type="button" data-cloud="rm:' + esc(e) + '">Remove</button>' : '') + '</li>').join('') + '</ul><div class="row">' + (own ? b('add', 'Add teammate') : '') + b('out', 'Sign out') + '</div>';
+      const s = S.get('spaces', S.prefs.space) || S.data.spaces[0] || { emails: [], owners: [] }, own = (s.owners || []).includes(Cloud.user.email), loc = Cloud.waiting();
+      return '<p>Signed in as ' + esc(Cloud.user.email) + '.' + (Cloud.state === 'offline' ? ' Offline: changes will sync later.' : Cloud.state === 'denied' ? ' This account isn\u2019t allowed in yet.' : '') + '</p>' + (loc ? '<p>' + (loc === 1 ? '1 business is' : loc + ' businesses are') + ' saved only on this device.</p>' + b('up', 'Move them to the shared copy', 'go') : '') + '<h3>Who can see ' + esc(s.name || 'this location') + '</h3><ul class="plainlist">' + (s.emails || []).map(e => '<li><span class="grow">' + esc(e) + ((s.owners || []).includes(e) ? ' <span class="tag">Manager</span>' : '') + '</span>' + (own && e !== Cloud.user.email ? '<button class="text" type="button" data-cloud="role:' + esc(e) + '">' + ((s.owners || []).includes(e) ? 'Make worker' : 'Make manager') + '</button><button class="text bad" type="button" data-cloud="rm:' + esc(e) + '">Remove</button>' : '') + '</li>').join('') + '</ul><div class="row">' + (own ? b('add', 'Add teammate') : '') + b('out', 'Sign out') + '</div>';
     },
     act(a, h) {
       if (a === 'in') auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => h.toast(e.code === 'auth/popup-blocked' ? 'Allow pop-ups for this site, then try again.' : 'Sign-in didn\u2019t finish. Try again.'));
@@ -61,12 +63,21 @@
       else if (a === 'add') h.dialog('Add teammate', '<label class="fld">Their Google email<input id="f-em" type="email" autocomplete="off"></label><p>They\u2019ll see and edit everything in ' + h.esc(h.space().name) + ' once they sign in with that address. Workers don\u2019t see the routes people drove.</p><label class="check"><input type="checkbox" id="f-boss">Manager: also sees routes and can add people</label>', '<button class="btn main" type="submit">Add</button>', ({ q, d, close }) => { q('#f-em').focus(); d._submit = () => { const e = q('#f-em').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) return h.toast('Type a full email address'); const s = h.space(), boss = q('#f-boss').checked; close(); S.put('spaces', Object.assign({}, s, { emails: [...new Set(s.emails.concat(e))], owners: [...new Set(s.owners.concat(boss ? e : []))] })); h.toast(e + ' can now sign in'); }; });
       else if (a.startsWith('role:')) { const s = h.space(), e = a.slice(5), was = s.owners.includes(e); S.put('spaces', Object.assign({}, s, { owners: was ? s.owners.filter(x => x !== e) : s.owners.concat(e) })); h.toast(e + (was ? ' is now a worker' : ' is now a manager')); }
       else if (a.startsWith('rm:')) { const s = h.space(), e = a.slice(3); h.confirmBox('Remove ' + e + '?', 'They lose access to ' + s.name + ' right away.', 'Remove', () => S.put('spaces', Object.assign({}, s, { emails: s.emails.filter(x => x !== e), owners: s.owners.filter(x => x !== e) }))); }
-      else if (a === 'up') {
+      else if (a === 'up') Cloud.up(h);
+    },
+    async up(h) {
+      if (Cloud.moving) return; Cloud.moving = true;
+      try {
         const L = S.localCopy(), join = S.data.spaces.length > 0 && h.merge, mineNow = o => Object.assign({}, o, { id: o.space + '_' + o.date + '_' + Cloud.user.uid, who: Cloud.user.uid, by: Cloud.user.name });
         if (join) for (const s of L.spaces.filter(x => x.id !== 'sample')) h.merge({ spaces: [s], biz: L.biz.filter(b => b.space === s.id), lists: L.lists.filter(b => b.space === s.id), runs: L.runs.filter(b => b.space === s.id).map(mineNow) });
-        else { for (const s of L.spaces) if (s.id !== 'sample' && L.biz.some(b => b.space === s.id)) S.put('spaces', s, true); for (const c of ['biz', 'lists', 'runs']) for (const o of L[c]) if (o.space !== 'sample') S.put(c, c === 'runs' ? mineNow(o) : o, true); }
+        else {
+          // The location has to be accepted before anything on this device is let go
+          const go = L.spaces.filter(s => s.id !== 'sample' && L.biz.some(b => b.space === s.id)).map(s => Object.assign({}, s, { emails: [Cloud.user.email], owners: [Cloud.user.email] }));
+          try { await Promise.race([Promise.all(go.map(s => Cloud.ref('spaces', s).set(pack(JSON.parse(JSON.stringify(s)))))), new Promise((ok, no) => setTimeout(() => no({}), 12000))]); }
+          catch (e) { return h.toast(e.code === 'permission-denied' ? 'This account can\u2019t start a shared list. Ask your manager to add you. Nothing was moved.' : 'No connection. Nothing was moved, so try again.'); }
+          for (const s of go) if (!S.get('spaces', s.id)) S.data.spaces.push(s); for (const c of ['biz', 'lists', 'runs']) for (const o of L[c]) if (o.space !== 'sample') S.put(c, c === 'runs' ? mineNow(o) : o, true); }
         try { localStorage.setItem('dream100.moved', localStorage.getItem('dream100.v1')); localStorage.removeItem('dream100.v1'); } catch (e) {} S.emit(); h.toast('Moved to the shared copy');
-      }
+      } finally { Cloud.moving = false; }
     }
   };
   // Email and password: works inside a home-screen app, where Google's pop-up sometimes can't report back
