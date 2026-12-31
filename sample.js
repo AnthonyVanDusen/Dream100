@@ -37,13 +37,11 @@
       S.put('spaces', { id: 'sample', name: 'Sample', start, stay: 10, leave: '09:00', back: true }, true);
       B.forEach((b, i) => {
         const hours = E.parseHours(b[5]); if (i === 13) hours[E.DAYS[E.dow(day)]] = []; // one stop is always closed on the day shown
-        S.put('biz', { id: 'sample-' + i, space: 'sample', name: b[0], type: b[1], address: b[2] + ', ' + (i > 14 && i < 17 ? 'Owasso' : i === 17 ? 'Broken Arrow' : 'Tulsa') + ', OK', lat: b[3], lng: b[4], hours, hoursSource: hours ? 'sample' : '', hoursChecked: '', phone: '', website: '', contact: '', notes: '', closedDates: [], avoid: !!b[6], avoidWhy: b[6] || '', stay: '' }, true);
+        S.put('biz', { id: 'sample-' + i, space: 'sample', name: b[0], type: b[1], address: b[2] + ', ' + (i > 14 && i < 17 ? 'Owasso' : i === 17 ? 'Broken Arrow' : 'Tulsa') + ', OK', lat: b[3], lng: b[4], hours, hoursSource: hours ? 'sample' : '', hoursChecked: '', phone: '', website: '', contact: '', notes: '', mood: b[6] ? 'hate' : ['love', 'like', 'like', 'new'][i % 4], avoid: !!b[6], avoidWhy: b[6] || '', stay: '' }, true);
       });
-      const L = (id, name, a) => S.put('lists', { id: 'sample-' + id, space: 'sample', name, stops: a.map(i => 'sample-' + i) }, true);
-      L('mid', 'Midtown', [0, 1, 2, 3, 4, 5]); L('south', 'South Tulsa', [6, 7, 8, 9, 10, 11, 12, 13, 14]); L('owa', 'Owasso', [15, 16]);
-      S.put('runs', { id: 'sample_' + day + '_me', space: 'sample', date: day, who: 'me', by: '', lists: ['sample-mid', 'sample-south'], added: [], removed: [], force: [], order: [], sort: 'drive', marks: {}, leave: null, back: null, from: null, plan: '' }, true);
+      S.put('runs', { id: 'sample_' + day + '_me', space: 'sample', date: day, who: 'me', by: '', lists: [], cities: ['Tulsa'], max: 0, added: [], removed: [], force: [], order: [], sort: 'drive', marks: {}, leave: null, back: null, from: null, plan: '' }, true);
       const past = E.addDays(day, -6); // a little history so Visits and the board have something to show
-      S.put('runs', { id: 'sample_' + past + '_me', space: 'sample', date: past, who: 'me', by: '', lists: ['sample-mid'], added: [], removed: [], force: [], order: [0, 1, 2, 3, 4, 5].map(i => 'sample-' + i), sort: 'drive', marks: { 'sample-0': { s: 'completed', at: null, n: 1 }, 'sample-1': { s: 'completed', at: null, n: 2 }, 'sample-2': { s: 'completed', at: null, n: 3 }, 'sample-3': { s: 'closed', at: null, n: 4 }, 'sample-4': { s: 'completed', at: null, n: 5 }, 'sample-5': { s: 'skipped', at: null, n: 6 } }, leave: null, back: null, from: null, plan: '' }, true);
+      S.put('runs', { id: 'sample_' + past + '_me', space: 'sample', date: past, who: 'me', by: '', lists: [], cities: ['Tulsa'], max: 0, added: [], removed: [], force: [], order: [0, 1, 2, 3, 4, 5].map(i => 'sample-' + i), sort: 'drive', marks: { 'sample-0': { s: 'completed', at: null, n: 1 }, 'sample-1': { s: 'completed', at: null, n: 2 }, 'sample-2': { s: 'completed', at: null, n: 3 }, 'sample-3': { s: 'closed', at: null, n: 4 }, 'sample-4': { s: 'completed', at: null, n: 5 }, 'sample-5': { s: 'skipped', at: null, n: 6 } }, leave: null, back: null, from: null, plan: '' }, true);
       S.setPref('space', 'sample'); return day;
     }
   };

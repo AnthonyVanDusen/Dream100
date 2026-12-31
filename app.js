@@ -7,12 +7,14 @@
     route: '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.500"/>', shop: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6"/>', list: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     past: '<path d="M3 12a9 9 0 1 0 3-6.700L3 8M3 3v5h5M12 7v5l3.500 2"/>', gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.200"/><circle cx="8" cy="17" r="2.200"/>', plus: '<path d="M12 5v14M5 12h14"/>', dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', cal: '<rect x="3.500" y="5" width="17" height="15.500" rx="2"/><path d="M3.500 10h17M8 3v4M16 3v4"/>', ban: '<circle cx="12" cy="12" r="9"/><path d="M5.700 5.700l12.600 12.600"/>', nav: '<path d="M12 3l7.500 18L12 17l-7.500 4z"/>',
-    up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', phone: '<path d="M6 3h3l2 5-2.500 1.500a12 12 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'
+    up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', phone: '<path d="M6 3h3l2 5-2.500 1.500a12 12 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/>', big: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', love: '<path d="M12 20s-7.500-4.600-7.500-10.200A4.200 4.200 0 0 1 12 7.300a4.200 4.200 0 0 1 7.500 2.500C19.500 15.400 12 20 12 20z"/>', like: '<path d="M7 11v9H4v-9zM7 11l4-8a2.200 2.200 0 0 1 2.200 2.200V9H19a1.800 1.800 0 0 1 1.800 2.100l-1.200 7.200A2 2 0 0 1 17.600 20H7"/>', new: '<path d="M12 3l2.600 5.700 6.200.7-4.600 4.200 1.300 6.100L12 16.600l-5.500 3.100 1.300-6.100-4.600-4.200 6.200-.7z"/>', hate: '<circle cx="12" cy="12" r="9"/><path d="M8.500 16.500a4.500 4.500 0 0 1 7 0M9 9.500h.01M15 9.500h.01"/>', rec: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.500" fill="currentColor"/>', pin: '<path d="M12 21s-7-6.300-7-11.500a7 7 0 0 1 14 0C19 14.700 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'
   };
   const I = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + PATHS[n] + '</svg>';
   const plural = (n, w, p) => n + ' ' + (n === 1 ? w : p || w + 's');
-  const TABS = [['day', 'Route', 'route'], ['biz', 'Businesses', 'shop'], ['lists', 'Set lists', 'list'], ['past', 'Visits', 'past'], ['set', 'Settings', 'gear']];
-  const ui = { tab: TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'day', date: E.isoDate(new Date()), sel: null, q: '', filter: 'all', busy: false, roads: true };
+  const TABS = [['day', 'Route', 'route'], ['biz', 'Businesses', 'shop'], ['lists', 'Lists', 'list'], ['past', 'Visits', 'past'], ['set', 'Settings', 'gear']];
+  const ui = { tab: TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'day', date: E.isoDate(new Date()), sel: null, q: '', filter: 'all', busy: false, roads: true, place: null, big: false };
+  const MOODS = [['love', 'Loves us'], ['like', 'Likes us'], ['new', 'New'], ['hate', 'Hates us']], MOOD = Object.fromEntries(MOODS), REASONS = ['Holiday', 'Construction', 'Weather', 'Short staffed or emergency', 'Lunch or closed early', 'Closed this day every week', 'Moved', 'Closed for good'];
   let map = null;
 
   // ---------- data helpers ----------
@@ -20,12 +22,17 @@
   const mine = col => S.data[col].filter(x => x.space === (space() || {}).id);
   const biz = id => S.get('biz', id), hasPin = b => b && typeof b.lat === 'number' && typeof b.lng === 'number';
   const lists = () => mine('lists').sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const cities = new Map(), cityOf = b => { const k = b.address || ''; if (!cities.has(k)) cities.set(k, E.cityOf(k) || 'No city'); return cities.get(k); };
+  const seenBiz = id => mine('runs').some(r => r.marks[id] && r.marks[id].s === 'completed') || ((biz(id) || {}).log || []).length > 0;
+  const moodOf = b => MOOD[b.mood] ? b.mood : seenBiz(b.id) ? 'like' : 'new', noGo = b => !!b.avoid || b.mood === 'hate', shelf = b => b.mood === 'hate' ? 'hate' : b.avoid ? 'no' : moodOf(b);
+  const moodTag = b => { const m = shelf(b); return m === 'no' ? '<span class="tag no">' + I('ban') + 'Don\u2019t go</span>' : '<span class="tag m-' + m + '">' + I(m) + MOOD[m] + '</span>'; };
+  const manager = () => !(S.cloud && S.cloud.user) || ((space() || {}).owners || []).includes(S.cloud.user.email);
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
   const who = () => S.cloud && S.cloud.user ? S.cloud.user.uid : 'me';
   function newSpace(name) { const s = { id: S.uid(), name, start: null, stay: 10, leave: '09:00', back: true }; S.put('spaces', s, true); return s; }
   const runId = (d, w) => space().id + '_' + d + '_' + (w || who());
-  const emptyRun = d => ({ id: runId(d), space: space().id, date: d, who: who(), by: S.cloud && S.cloud.user ? S.cloud.user.name : '', lists: [], added: [], removed: [], force: [], order: [], sort: 'drive', marks: {}, leave: null, back: null, from: null, plan: '' });
-  const run = d => S.get('runs', runId(d || ui.date)) || emptyRun(d || ui.date);
+  const emptyRun = d => ({ id: runId(d), space: space().id, date: d, who: who(), by: S.cloud && S.cloud.user ? S.cloud.user.name : '', lists: [], added: [], removed: [], force: [], order: [], sort: 'drive', marks: {}, leave: null, back: null, from: null, plan: '', cities: [], moods: [], skip: [], picks: null, pickKey: '', max: null, began: null, ended: null, planned: [] });
+  const run = d => { const e = emptyRun(d || ui.date), r = S.get('runs', e.id); return r ? Object.assign(e, r) : e; };
   const edit = fn => { const r = structuredClone(run()); fn(r); S.put('runs', r); };
   const change = (label, fn) => { const undo = S.act(fn); toast(label, [['Undo', undo]]); };
   const today = () => E.isoDate(new Date()), nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
@@ -37,20 +44,41 @@
   const niceDate = (s, o) => E.fromIso(s).toLocaleDateString('en-US', o || { weekday: 'short', month: 'short', day: 'numeric' });
 
   // ---------- which stops make this round ----------
+  // Everything the chosen cities, lists and people cover, before the day's limit
+  function matched(r) {
+    const from = {}, on = (b, w) => { (from[b.id] = from[b.id] || []).push(w); };
+    for (const lid of r.lists) { const l = S.get('lists', lid); if (l) for (const id of l.stops) if (biz(id)) on(biz(id), l.name); }
+    if (r.cities.length || r.moods.length) for (const b of mine('biz')) if ((!r.cities.length || r.cities.includes(cityOf(b))) && (!r.moods.length || r.moods.includes(moodOf(b)))) on(b, cityOf(b));
+    return from;
+  }
+  const maxOf = r => r.max == null ? (space().max == null ? 13 : +space().max) : +r.max;
+  // Pick the day's stops when a choice covers more than fits. Settled once the round starts, unless the choice itself changes.
+  function pick(r, force) {
+    if (!r.cities.length && !r.moods.length && !r.lists.length) return r.picks || r.pickKey ? Object.assign({}, r, { picks: null, pickKey: '' }) : null;
+    const from = matched(r), all = Object.keys(from).map(biz).filter(b => !noGo(b) && hasPin(b) && (E.hoursOn(b, r.date).state !== 'closed' || r.force.includes(b.id))), max = maxOf(r), marked = Object.keys(r.marks);
+    const key = JSON.stringify([r.cities, r.moods, r.lists, max, r.skip, all.map(b => b.id).sort()]); if (r.pickKey === key || (!force && (marked.length || r.began != null))) return null;
+    let c = all.filter(b => !r.marks[b.id]), left = max ? Math.max(0, max - marked.filter(id => from[id]).length) : 0, picks = null; r = Object.assign({}, r);
+    if (max && c.length > left) {
+      let fresh = c.filter(b => !r.skip.includes(b.id)); if (!fresh.length) { fresh = c; r.skip = []; }
+      const now = E.fromIso(r.date), days = b => { const l = lastVisit(b.id); return l ? Math.max(0, Math.round((now - E.fromIso(l)) / 864e5)) : 200; }, must = c.filter(b => b.always).map(b => b.id), rest = fresh.filter(b => !b.always);
+      picks = marked.concat(must, left > must.length ? E.pickDay(rest.map(b => ({ id: b.id, lat: b.lat, lng: b.lng, days: days(b), bonus: { love: 120, like: 60 }[moodOf(b)] || 0 })), left - must.length, startOf(r)) : []);
+    }
+    r.picks = picks; r.pickKey = key; return r;
+  }
   function sort(r) {
-    const seen = new Set(), go = [], out = [], from = {};
-    for (const lid of r.lists) { const l = S.get('lists', lid); if (l) for (const id of l.stops) (from[id] = from[id] || []).push(l); }
+    const seen = new Set(), go = [], out = [], from = matched(r); let more = 0;
     for (const id of Object.keys(from).concat(r.added)) {
       const b = biz(id); if (!b || seen.has(id)) continue; seen.add(id);
       const h = E.hoursOn(b, r.date), marked = r.marks[id];
       if (marked) { go.push(b); continue; }
-      if (b.avoid) out.push({ b, why: 'avoid', text: b.avoidWhy || "Marked don't go" });
+      if (noGo(b)) out.push({ b, why: 'avoid', text: b.avoidWhy || (b.mood === 'hate' ? 'On the Hates us list' : "Marked don't go") });
       else if (r.removed.includes(id)) out.push({ b, why: 'removed', text: 'Taken off this round only' });
       else if (h.state === 'closed' && !r.force.includes(id)) out.push({ b, why: 'closed', text: h.why });
       else if (!hasPin(b)) out.push({ b, why: 'nopin', text: b.address ? 'Address not found on the map yet' : 'No address yet' });
+      else if (r.picks && !r.picks.includes(id) && !r.added.includes(id) && !r.force.includes(id)) more++;
       else go.push(b);
     }
-    return { go: go.filter(hasPin), out, from };
+    return { go: go.filter(hasPin), out, from, more };
   }
   const startOf = r => r.from || space().start, leaveOf = r => E.toMin(r.leave || space().leave || '09:00'), backOf = r => r.back == null ? space().back !== false : r.back;
   const stayOf = b => +b.stay || +space().stay || 10;
@@ -60,6 +88,7 @@
   let planning = 0;
   async function plan(force) {
     if (!space()) return;
+    const fresh = pick(run()); if (fresh) return S.put('runs', fresh);
     const r = run(), { go } = sort(r); if (!go.length) { if (r.order.length) { r.order = []; r.plan = ''; S.put('runs', structuredClone(r)); } return; }
     const key = planKey(r, go), src = r.roads === false && ui.roads;
     const start = startOf(r), pts = (start ? [start] : []).concat(go), known = pts.every(a => pts.every(b => a === b || Drive.leg(a, b)[2])), settled = r.plan === key && !force && !src;
@@ -98,14 +127,14 @@
   }
   // Times down the list. Once a stop is checked off, later times run from that moment.
   function timeline(r, stops) {
-    let t = leaveOf(r), p = startOf(r), drive = 0, dist = 0, roads = true; const rows = [];
+    let t = leaveOf(r), p = startOf(r), drive = 0, dist = 0, roads = true, left = 0, leftDist = 0; const rows = [];
     for (const b of stops) {
       const m = r.marks[b.id]; if (m && m.s === 'skipped') { rows.push({ b, m }); continue; }
-      const leg = p ? Drive.leg(p, b) : null; if (leg) { drive += leg[0]; dist += leg[1]; roads = roads && leg[2]; t += leg[0] / 60; }
+      const leg = p ? Drive.leg(p, b) : null; if (leg) { drive += leg[0]; dist += leg[1]; roads = roads && leg[2]; t += leg[0] / 60; if (!m) { left += leg[0]; leftDist += leg[1]; } }
       const at = m && m.at != null ? m.at : t; rows.push({ b, m, leg, at }); t = m && m.at != null ? m.at : t + stayOf(b); p = b;
     }
-    let home = null; if (backOf(r) && startOf(r) && p && rows.length) { home = Drive.leg(p, startOf(r)); drive += home[0]; dist += home[1]; roads = roads && home[2]; t += home[0] / 60; }
-    return { rows, drive, dist, done: t, home, roads };
+    let home = null; if (backOf(r) && startOf(r) && p && rows.length) { home = Drive.leg(p, startOf(r)); drive += home[0]; dist += home[1]; roads = roads && home[2]; t += home[0] / 60; left += home[0]; leftDist += home[1]; }
+    return { rows, drive, dist, done: t, home, roads, left, leftDist };
   }
   function model() {
     const r = run(), s = sort(r), ids = new Map(s.go.map(b => [b.id, b])), stops = r.order.filter(id => ids.has(id)).map(id => ids.get(id));
@@ -122,27 +151,34 @@
   function paint() {
     const shared = S.cloud && S.cloud.user;
     if (shared && !S.data.spaces.length) { // signed in, but nothing to show yet
-      for (const t of TABS) $('v-' + t[0]).hidden = true; $('tabs').innerHTML = ''; $('space').innerHTML = '';
-      return put($('banner'), '<div class="banner">' + (S.cloud.ready ? 'Signed in as ' + esc(shared.email) + '. No location is shared with you yet. Ask the owner to add this email.' + (S.localCopy().biz.length ? '<button class="text" data-cloud="up">Move this device\u2019s businesses to the shared copy</button>' : '<button class="text" data-do="newspace">New location</button>') + '<button class="text" data-cloud="out">Sign out</button>' : 'Loading the shared copy\u2026') + '</div>');
+      for (const t of TABS) $('v-' + t[0]).hidden = true; $('daylist').innerHTML = ''; $('nextbar').innerHTML = ''; $('tabs').innerHTML = ''; $('space').hidden = document.querySelector('.find').hidden = true;
+      put($('banner'), ''); $('v-set').hidden = false;
+      return put($('v-set'), S.cloud.ready ? '<h1>Signed in</h1><div class="panel"><p>Signed in as ' + esc(shared.email) + '. No list is shared with this email yet.</p><p><strong>Joining a team?</strong> Ask the owner to add this email under Settings, then it shows up here by itself.</p><p><strong>Setting it up?</strong></p><div class="row">' + (S.localCopy().biz.some(b => b.space !== 'sample') ? '<button class="btn go" type="button" data-cloud="up">Share the list on this device</button>' : '<button class="btn go" type="button" data-do="import">Load a Dream100 file</button>') + '<button class="btn" type="button" data-do="newspace">Start an empty location</button><button class="text" type="button" data-cloud="out">Sign out</button></div></div>' : '<div class="panel"><p role="status">Loading the shared list\u2026</p></div>');
     }
-    if (!S.data.spaces.length) { const s = newSpace('My location'); S.setPref('space', s.id); }
+    $('space').hidden = document.querySelector('.find').hidden = false;
+    if (!S.data.spaces.length) { const s = newSpace(Repair.HOME); S.setPref('space', s.id); }
     if (!S.get('spaces', S.prefs.space)) S.setPref('space', S.data.spaces[0].id);
     put($('tabs'), TABS.map(t => '<button type="button" data-tab="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + I(t[2]) + t[1] + '</button>').join(''));
     put($('space'), S.data.spaces.map(s => '<option value="' + esc(s.id) + '"' + (s.id === space().id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '<option value="+">Add a location\u2026</option>');
     for (const t of TABS) $('v-' + t[0]).hidden = ui.tab !== t[0];
-    put($('banner'), S.saveFailed ? '<div class="banner">This browser is not letting Dream100 save. Private windows do this. Export a backup before you close it.<button class="text" data-do="backup">Export backup</button></div>' : DEMO ? '<div class="banner">' + window.D100_DEMO + '</div>' : '');
+    document.body.classList.toggle('mapbig', ui.big && ui.tab === 'day');
+    put($('banner'), S.cloud && !S.cloud.user && ui.tab !== 'set' && window.Cloud.state !== 'loading' ? '<div class="banner">' + (window.Cloud.state === 'offline' ? 'No connection to the shared list. Changes here stay on this device.' : 'You\u2019re not signed in, so this is only on this device.<button class="text" data-tab="set">Sign in to the shared list</button>') + '</div>' : S.saveFailed ? '<div class="banner">This browser is not letting Dream100 save. Private windows do this. Export a backup before you close it.<button class="text" data-do="backup">Export backup</button></div>' : DEMO ? '<div class="banner">' + window.D100_DEMO + '</div>' : '');
     ({ day: paintDay, biz: paintBiz, lists: paintLists, past: paintPast, set: paintSet })[ui.tab]();
   }
 
   function paintDay() {
     if (ui.tab !== 'day' || !space()) return;
-    const m = model(), { r, t, s } = m, hol = E.holiday(ui.date), total = m.stops.length, done = m.stops.filter(b => r.marks[b.id]).length, start = startOf(r), L = lists();
+    const m = model(), { r, t, s } = m, hol = E.holiday(ui.date), total = m.stops.length, done = m.stops.filter(b => r.marks[b.id]).length, start = startOf(r), L = lists().filter(l => r.lists.includes(l.id)), max = maxOf(r);
+    const count = new Map(); for (const b of mine('biz')) if (!noGo(b)) count.set(cityOf(b), (count.get(cityOf(b)) || 0) + 1);
+    const C = [...count].filter(c => c[0] !== 'No city').sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), chosen = r.cities.length || r.moods.length || r.lists.length;
     put($('dayhead'), '<div class="datebar"><button class="icon" type="button" data-day="-1" aria-label="Day before">' + I('left') + '</button><h1>' + (ui.date === today() ? 'Today, ' : '') + niceDate(ui.date, ui.date === today() ? { month: 'short', day: 'numeric' } : undefined) + '</h1><label class="icon" title="Pick a date">' + I('cal') + '<input type="date" id="date" aria-label="Pick a date" value="' + ui.date + '"></label><button class="icon" type="button" data-day="1" aria-label="Day after">' + I('right') + '</button></div>'
-      + '<div class="chips" role="group" aria-label="Set lists in this round">' + L.map(l => '<button type="button" class="chip" data-list="' + esc(l.id) + '" aria-pressed="' + r.lists.includes(l.id) + '">' + esc(l.name) + ' <b>' + l.stops.length + '</b></button>').join('') + (L.length ? '' : '<button type="button" class="chip" data-do="newlist">' + I('plus') + 'Make a set list</button>') + '</div>'
-      + (total ? '<div class="sum"><div><b>' + total + '</b>' + (total === 1 ? 'stop' : 'stops') + (done ? ', ' + done + ' checked' : '') + '</div><div><b>' + E.span(t.drive) + '</b>driving, ' + E.miles(t.dist) + '</div><div><b>' + E.clock(t.done) + '</b>' + (t.home ? 'back' : 'finished') + '</div><div><b>' + m.stops.filter(b => !r.marks[b.id]).reduce((n, b) => n + boxes(b), 0) + '</b>treat boxes' + (done ? ' left' : '') + '</div></div>' : ''));
+      + '<div class="chips" role="group" aria-label="Cities in this route">' + C.map(c => '<button type="button" class="chip" data-city="' + esc(c[0]) + '" aria-pressed="' + r.cities.includes(c[0]) + '">' + esc(c[0]) + ' <b>' + c[1] + '</b></button>').join('') + L.map(l => '<button type="button" class="chip" data-list="' + esc(l.id) + '" aria-pressed="true">' + esc(l.name) + ' ' + I('x') + '</button>').join('') + '</div>'
+      + (C.length ? '<div class="picks"><label>Who <select id="who"><option value="">Everyone</option>' + MOODS.slice(0, 3).map(x => '<option value="' + x[0] + '"' + (r.moods.includes(x[0]) ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label><label>Stops <select id="max">' + [[8, 'Up to 8'], [10, 'Up to 10'], [13, 'Up to 13'], [15, 'Up to 15'], [20, 'Up to 20'], [0, 'All']].map(x => '<option value="' + x[0] + '"' + (max === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' : '')
+      + (chosen && s.more ? '<p class="why">' + (total - done) + ' of ' + (total - done + s.more) + ' picked: close together, longest since your last visit.<button class="text" type="button" data-do="others">Pick others</button></p>' : '')
+      + (total ? '<div class="sum"><div><b>' + (done ? total - done : total) + '</b>' + (done ? 'left of ' + total : total === 1 ? 'stop' : 'stops') + '</div><div><b>' + E.span(done ? t.left : t.drive) + '</b>driving' + (done ? ' left' : '') + ', ' + E.miles(done ? t.leftDist : t.dist) + '</div><div><b>' + E.clock(t.done) + '</b>' + (t.home ? 'back' : 'finished') + '</div><div><b>' + m.stops.filter(b => !r.marks[b.id]).reduce((n, b) => n + boxes(b), 0) + '</b>treat boxes' + (done ? ' left' : '') + '</div></div>' : ''));
 
     let h = ''; $('v-day').classList.toggle('nobiz', !mine('biz').length);
-    if (!mine('biz').length) h = '<div class="empty"><h2>Start with your spreadsheet</h2><p>Bring in every business at once. Dream100 finds each address on the map and makes a set list for each city or area.</p><div class="row"><button class="btn go" data-do="import">' + I('up') + 'Import spreadsheet</button><button class="btn" data-do="newbiz">Add one by hand</button></div><button class="text" data-do="sample">Look around with sample stops first</button></div>';
+    if (!mine('biz').length) h = '<div class="empty"><h2>Start with your spreadsheet</h2><p>Bring in every business at once. Dream100 finds each address on the map and sorts them by city.</p><div class="row"><button class="btn go" data-do="import">' + I('up') + 'Import spreadsheet</button><button class="btn" data-do="newbiz">Add one by hand</button></div><button class="text" data-do="sample">Look around with sample stops first</button></div>';
     else {
       h += '<div class="tools"><button class="btn small" data-do="addstop">' + I('plus') + 'Add a stop</button>' + (total ? '<button class="btn small" data-do="whole">Send route to maps</button>' : '') + seg() + '</div>';
       if (hol) h += '<div class="notice">' + esc(hol) + '. Regular hours are shown, so call ahead: many places change them.</div>';
@@ -154,12 +190,15 @@
       else if (r.sort === 'manual') h += '<div class="notice">You changed this order by hand.<button class="text" data-sort="drive">Use shortest drive</button></div>';
       if (ui.busy) h += '<div class="notice" role="status">Checking real drive times\u2026</div>';
       if (total) h += road(m, H);
-      else h += '<div class="empty"><h2>No stops on this round yet</h2><p>' + (L.length ? 'Tap a set list above, or add a stop.' : 'Group businesses into a set list by area, or add single stops.') + '</p></div>';
-      if (s.out.length) h += '<div class="tray"><h2>Left out of this round</h2><ul>' + s.out.map(o => '<li><div><strong>' + esc(o.b.name) + '</strong> ' + (o.why === 'avoid' ? '<span class="tag no">' + I('ban') + 'Don\u2019t go</span>' : '') + '<br><span class="muted">' + esc(o.text) + '</span></div>' + (o.why === 'closed' ? '<button class="text" data-force="' + esc(o.b.id) + '">Include anyway</button>' : o.why === 'removed' ? '<button class="text" data-back="' + esc(o.b.id) + '">Put back</button>' : '<button class="text" data-biz="' + esc(o.b.id) + '">' + (o.why === 'nopin' ? 'Fix address' : 'Open') + '</button>') + '</li>').join('') + '</ul></div>';
+      else h += '<div class="empty"><h2>No stops on this round yet</h2><p>' + (C.length ? 'Tap a city above, or add a stop.' : 'Add addresses to your businesses and their cities show up here.') + '</p></div>';
+      if (s.out.length) { const c = k => s.out.filter(o => o.why === k).length, bits = [[c('closed'), 'closed that day'], [c('avoid'), 'don\u2019t go'], [c('removed'), 'taken off'], [c('nopin'), 'without a place on the map']].filter(x => x[0]).map(x => x[0] + ' ' + x[1]).join(', ');
+        h += '<details class="tray"' + (s.out.length < 4 || ui.trayOpen ? ' open' : '') + '><summary><h2>Left out of this route</h2><span class="muted">' + bits + '</span></summary><ul>' + s.out.map(o => '<li><div><strong>' + esc(o.b.name) + '</strong> ' + (o.why === 'avoid' ? '<span class="tag no">' + I('ban') + 'Don\u2019t go</span>' : '') + '<br><span class="muted">' + esc(o.text) + '</span></div>' + (o.why === 'closed' ? '<button class="text" data-force="' + esc(o.b.id) + '">Include anyway</button>' : o.why === 'removed' ? '<button class="text" data-back="' + esc(o.b.id) + '">Put back</button>' : '<button class="text" data-biz="' + esc(o.b.id) + '">' + (o.why === 'nopin' ? 'Fix address' : 'Open') + '</button>') + '</li>').join('') + '</ul></details>'; }
     }
     put($('daylist'), h);
     const nx = m.next && t.rows.find(x => x.b === m.next), left = total - done;
-    put($('nextbar'), total && ui.date === today() ? (nx ? '<div class="nextbar"><div>' + (nx.leg ? E.span(nx.leg[0]) + ' to stop ' : 'Stop ') + (m.stops.indexOf(nx.b) + 1) + ' of ' + total + '<b>' + esc(nx.b.name) + '</b></div>' + goBtn(nx.b) + '</div>' : left ? '' : '<div class="nextbar"><div>' + tally(r) + '<b>Round finished</b></div></div>') : '');
+    const live = r.began != null && r.ended == null && ui.date === today(), rec = Track.run === r.id;
+    put($('nextbar'), total && ui.date === today() ? (live && space().track !== false ? '<div class="recbar"><span class="' + (Track.state === 'on' ? 'on' : '') + '">' + I('rec') + (Track.state === 'on' ? 'Your route is being recorded' + (S.cloud && S.cloud.user ? ' for your manager' : '') : Track.state === 'denied' ? 'Location is off, only check-off times are saved' : rec ? 'Finding your location\u2026' : 'Route recording is paused') + '</span>' + (rec ? '' : '<button class="text" type="button" data-do="resume">Resume</button>') + '<button class="text" type="button" data-do="endround">End round</button></div>' : '')
+      + (nx ? '<div class="nextbar"><div>' + (nx.leg ? E.span(nx.leg[0]) + ' to stop ' : 'Stop ') + (m.stops.indexOf(nx.b) + 1) + ' of ' + total + '<b>' + esc(nx.b.name) + '</b></div>' + (r.began == null && !done ? '<button class="btn" type="button" data-do="begin">Start round</button>' : '') + goBtn(nx.b) + '</div>' : left ? '' : '<div class="nextbar"><div>' + tally(r) + '<b>Round finished</b></div>' + (live ? '<button class="btn go" type="button" data-do="endround">End round</button>' : '') + '</div>') : '');
     paintMap(m);
   }
   const seg = () => '<div class="seg" role="group" aria-label="Open directions in"><button type="button" data-app="google" aria-pressed="' + (S.prefs.app !== 'apple') + '">Google</button><button type="button" data-app="apple" aria-pressed="' + (S.prefs.app === 'apple') + '">Apple</button></div>';
@@ -175,8 +214,8 @@
       const b = x.b, k = x.m, hr = H(b), f = x.at != null && !k ? E.fit(hr, x.at) : { ok: true }, oneOff = !m.s.from[b.id], c = k ? { completed: 'done', skipped: 'skip', closed: 'skip' }[k.s] : '';
       h += '<li id="stop-' + esc(b.id) + '" class="' + c + (b === m.next && ui.date === today() ? ' isnext' : '') + (ui.sel === b.id ? ' issel' : '') + '"><div class="rail"><span class="sign">' + (i + 1) + '</span></div><div>' + leg(x.leg)
         + '<div class="stop"><div class="stophead"><h3><button type="button" data-biz="' + esc(b.id) + '">' + esc(b.name) + '</button></h3><span class="eta">' + (x.at != null ? E.clock(x.at) : '') + '</span><button class="icon" type="button" style="margin:-10px -6px -10px 0" data-more="' + esc(b.id) + '" aria-label="More for ' + esc(b.name) + '">' + I('dots') + '</button></div>'
-        + '<div class="where"><p class="addr">' + esc(b.address) + '</p>' + (k ? '' : '<a class="btn go small" target="_blank" rel="noopener" href="' + esc(E.goLink(S.prefs.app, b)) + '">' + I('nav') + 'Go</a>') + '</div><div class="row" style="gap:6px">' + (oneOff ? '<span class="tag one">One-off</span>' : '') + (b.type ? '<span class="tag">' + esc(b.type) + '</span>' : '') + (hr.state === 'unknown' ? '<span class="tag unk">Hours: Unknown</span>' : '<span class="tag">' + (hr.special ? E.shortDate(ui.date) + ' hours: ' : '') + (hr.state === 'closed' ? 'Closed' : E.spansText(hr.spans)) + '</span>') + (boxes(b) !== 1 ? '<span class="tag box2">' + plural(boxes(b), 'treat box', 'treat boxes') + '</span>' : '') + (b.refers ? '<span class="tag ref">Refers us</span>' : '') + (f.ok ? '' : '<span class="warn">' + esc(f.text) + '</span>') + '</div>'
-        + (b.notes ? '<p class="know">' + esc(b.notes) + '</p>' : '') + lastTime(b) + '<div class="marks" role="group" aria-label="Visit result for ' + esc(b.name) + '">' + [['completed', 'Completed', 'var(--green)'], ['skipped', 'Skipped', '#5d646e'], ['closed', 'Closed', 'var(--red)']].map(o => '<label class="mark" style="--c:' + o[2] + '"><input type="checkbox" data-mark="' + o[0] + '" data-id="' + esc(b.id) + '" id="mk-' + o[0] + '-' + esc(b.id) + '"' + (k && k.s === o[0] ? ' checked' : '') + '>' + o[1] + '</label>').join('') + '</div>' + (k ? '<input class="how" data-note="' + esc(b.id) + '" id="nt-' + esc(b.id) + '" placeholder="How did it go?" aria-label="How did it go at ' + esc(b.name) + '?" autocomplete="off" value="' + esc(k.note || '') + '">' : '') + '</div></div></li>';
+        + '<div class="where"><p class="addr">' + esc(b.address) + '</p>' + (k ? '' : '<a class="btn go small" target="_blank" rel="noopener" href="' + esc(E.goLink(S.prefs.app, b)) + '">' + I('nav') + 'Go</a>') + '</div><div class="row" style="gap:6px">' + (oneOff ? '<span class="tag one">One-off</span>' : '') + (b.type ? '<span class="tag">' + esc(b.type) + '</span>' : '') + (hr.state === 'unknown' ? '<span class="tag unk">Hours: Unknown</span>' : '<span class="tag">' + (hr.special ? E.shortDate(ui.date) + ' hours: ' : '') + (hr.state === 'closed' ? 'Closed' : E.spansText(hr.spans)) + '</span>') + (k && k.s === 'closed' && k.why ? '<span class="tag no">' + (/^closed/i.test(k.why) ? '' : 'Closed: ') + esc(k.why) + '</span>' : '') + (moodOf(b) === 'love' ? moodTag(b) : '') + (boxes(b) !== 1 ? '<span class="tag box2">' + plural(boxes(b), 'treat box', 'treat boxes') + '</span>' : '') + (b.refers ? '<span class="tag ref">Refers us</span>' : '') + (f.ok ? '' : '<span class="warn">' + esc(f.text) + '</span>') + '</div>'
+        + (b.notes ? '<p class="know">' + esc(b.notes) + '</p>' : '') + lastTime(b) + '<div class="marks" role="group" aria-label="Visit result for ' + esc(b.name) + '">' + [['completed', 'Completed', 'var(--green)'], ['skipped', 'Skipped', '#5d646e'], ['closed', 'Closed', 'var(--red)']].map(o => '<label class="mark" style="--c:' + o[2] + '"><input type="checkbox" data-mark="' + o[0] + '" data-id="' + esc(b.id) + '" id="mk-' + o[0] + '-' + esc(b.id) + '"' + (k && k.s === o[0] ? ' checked' : '') + '>' + o[1] + '</label>').join('') + '</div>' + (k ? '<input class="how" data-note="' + esc(b.id) + '" id="nt-' + esc(b.id) + '" placeholder="' + { completed: 'How did it go?', skipped: 'Why was it skipped?', closed: 'Anything else about it being closed?' }[k.s] + '" aria-label="Note about ' + esc(b.name) + '" autocomplete="off" value="' + esc(k.note || '') + '">' : '') + '</div></div></li>';
     });
     if (t.home) h += '<li><div class="rail"><span class="sign home">' + I('route') + '</span></div><div>' + leg(t.home) + '<div class="stop home"><div class="stophead"><h3>Back to ' + esc(start.label || 'start') + '</h3><span class="eta">' + E.clock(t.done) + '</span></div></div></div></li>';
     return h + '</ol>';
@@ -185,62 +224,137 @@
   let pathFor = '', pathT = null;
   function paintMap(m) {
     const s = space();
-    if (!map) map = new RouteMap($('mapbox'), { center: s.start ? [s.start.lng, s.start.lat] : undefined, onPin: id => { if (!id) return; ui.sel = id; paintDay(); const el = $('stop-' + id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); else openBiz(id); } });
-    const { r } = m, start = startOf(r), pins = [];
-    if (start) pins.push({ id: '', lat: start.lat, lng: start.lng, label: 'S', kind: 'start', title: 'Start: ' + (start.label || start.address) });
-    m.stops.forEach((b, i) => { const k = r.marks[b.id]; pins.push({ id: b.id, lat: b.lat, lng: b.lng, label: String(i + 1), kind: (k ? k.s === 'completed' ? 'done' : 'skip' : b === m.next && ui.date === today() ? 'next' : '') + (ui.sel === b.id ? ' sel' : ''), title: (i + 1) + '. ' + b.name }); });
-    for (const o of m.s.out) if (o.why === 'avoid' && hasPin(o.b)) pins.push({ id: o.b.id, lat: o.b.lat, lng: o.b.lng, label: '\u00d7', kind: 'avoid', title: "Don't go: " + o.b.name });
-    if (!m.stops.length && !m.s.out.length) for (const b of mine('biz')) if (hasPin(b)) pins.push({ id: b.id, lat: b.lat, lng: b.lng, label: b.avoid ? '\u00d7' : '', kind: b.avoid ? 'avoid' : 'dot', title: b.name });
-    const pts = (start ? [start] : []).concat(m.stops.filter(b => !(r.marks[b.id] && r.marks[b.id].s === 'skipped')), backOf(r) && start && m.stops.length ? [start] : []), straight = pts.map(p => [p.lng, p.lat]), have = Drive.pathNow(pts);
-    map.set({ pins, path: have || straight });
+    if (!map) map = new RouteMap($('mapbox'), { center: s.start ? [s.start.lng, s.start.lat] : undefined, mode: S.prefs.air ? 'air' : 'map', onReady: () => { paintMapUi(); nearby(); }, onMove: () => paintMapUi(), onPlace: showPlace, onPin: id => { if (!id) return; if (ui.big) return showPlace({ mine: id }); ui.sel = id; paintDay(); const el = $('stop-' + id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); else showPlace({ mine: id }); } });
+    const { r } = m, start = startOf(r), pins = [], done = marksInOrder(r).filter(id => biz(id) && hasPin(biz(id))), at = done.length ? biz(done[done.length - 1]) : start, ahead = m.stops.filter(b => !r.marks[b.id]), home = backOf(r) && start && m.stops.length && r.ended == null;
+    if (start) pins.push({ id: '', lat: start.lat, lng: start.lng, label: 'S', kind: 'start', title: 'Start: ' + (start.label || start.address), gone: done.length > 0 && !home });
+    m.stops.forEach((b, i) => { const k = r.marks[b.id]; pins.push({ id: b.id, lat: b.lat, lng: b.lng, label: k ? k.s === 'completed' ? '\u2713' : '\u2013' : String(i + 1), kind: (k ? (k.s === 'completed' ? 'done' : 'skip') + ' past' : b === m.next && ui.date === today() ? 'next' : '') + (ui.sel === b.id ? ' sel' : ''), title: (i + 1) + '. ' + b.name + (k ? ', ' + k.s : ''), gone: !!k }); });
+    // The road already driven drops off: the line runs from the last stop checked off through what is left
+    const pts = ahead.length || (done.length && home) ? (at ? [at] : []).concat(ahead, home ? [start] : []) : [], straight = pts.map(p => [p.lng, p.lat]), have = pts.length > 1 ? Drive.pathNow(pts) : null, onMap = new Set(m.stops.map(b => b.id));
+    const dots = mine('biz').filter(b => hasPin(b) && !onMap.has(b.id)).map(b => ({ id: b.id, name: b.name, lat: b.lat, lng: b.lng, mood: noGo(b) ? 'no' : moodOf(b) }));
+    map.set({ pins, path: have || straight, mine: dots, near: nearList() }); paintMapUi();
     const key = straight.join('|');
     if (!have && pts.length > 1 && !ui.busy && key !== pathFor) { pathFor = key; clearTimeout(pathT); pathT = setTimeout(() => Drive.path(pts, () => key !== pathFor || ui.busy).then(c => { if (!c && key === pathFor) pathFor = ''; if (c && key === pathFor && ui.tab === 'day') paintDay(); }), 500); }
   }
+  // Pet businesses on the map that aren't on the list yet
+  function nearList() {
+    if (S.prefs.near === false) return []; const all = mine('biz'), pins = all.filter(hasPin), tel = new Set(all.map(b => E.digits(b.phone)).filter(Boolean));
+    return Near.list().filter(n => n.name && !(n.phone && tel.has(E.digits(n.phone))) && !pins.some(b => { const d = E.haversine(b, n); return d < 45 || (d < 900 && E.nameKey(b.name) === E.nameKey(n.name)); }));
+  }
+  function nearby(a) {
+    if (S.prefs.near === false || DEMO) return; const P = mine('biz').filter(hasPin); let box = a;
+    if (!box) { if (!P.length) return; const mid = v => v.sort((x, y) => x - y)[v.length >> 1], la = mid(P.map(b => b.lat)), ln = mid(P.map(b => b.lng)), Q = P.filter(b => Math.abs(b.lat - la) < 0.35 && Math.abs(b.lng - ln) < 0.4); box = { s: Math.min(...Q.map(b => b.lat)) - 0.03, n: Math.max(...Q.map(b => b.lat)) + 0.03, w: Math.min(...Q.map(b => b.lng)) - 0.03, e: Math.max(...Q.map(b => b.lng)) + 0.03 }; if (!a && Near.has(box)) return; }
+    Near.load(box).then(() => { if (ui.tab === 'day') paintDay(); }); paintMapUi();
+  }
+  function paintMapUi() {
+    const a = map && map.area(), p = ui.place, wide = a && a.e - a.w < 0.7 && a.z > 10.5, look = wide && S.prefs.near !== false && !Near.has(a) && !DEMO, on = S.prefs.near !== false, n = on && map && map.ready ? nearList().length : 0;
+    let h = '<div class="maptools">' + (map && map.live ? '<div class="seg" role="group" aria-label="Map style"><button type="button" data-air="0" aria-pressed="' + !S.prefs.air + '">Map</button><button type="button" data-air="1" aria-pressed="' + !!S.prefs.air + '">Aerial</button></div><button type="button" class="mapbtn" data-near aria-pressed="' + on + '">' + I('shop') + 'Pet businesses' + (n ? ' <b>' + n + '</b>' : '') + '</button>' : '') + '<button type="button" class="mapbtn bigger" data-big>' + I(ui.big ? 'x' : 'big') + (ui.big ? 'Close map' : 'Bigger map') + '</button></div>';
+    if (Near.busy) h += '<div class="mapsay" role="status">Finding pet businesses here\u2026</div>'; else if (Near.down && on) h += '<div class="mapsay">Couldn\u2019t load nearby pet businesses. <button type="button" class="text" data-look>Try again</button></div>'; else if (look) h += '<div class="mapsay"><button type="button" class="text" data-look>Find pet businesses in this area</button></div>';
+    if (p) { const b = p.mine && biz(p.mine), q = b || p, H = b ? E.hoursOn(b, ui.date) : null, inRound = b && model().stops.some(x => x.id === b.id);
+      h += '<div class="placecard"><button class="icon" type="button" data-noplace aria-label="Close">' + I('x') + '</button><strong>' + esc(q.name || 'This spot') + '</strong><span class="muted">' + esc(q.address || (p.wait ? 'Looking up the address\u2026' : q.type || '')) + '</span><div class="row" style="gap:6px">' + (b ? moodTag(b) : q.type ? '<span class="tag">' + esc(q.type) + '</span>' : '') + (b ? H.state === 'unknown' ? '<span class="tag unk">Hours: Unknown</span>' : '<span class="tag">' + (H.state === 'closed' ? esc(H.why) : E.spansText(H.spans)) + '</span>' : q.hours ? '<span class="tag">' + esc(E.hoursText(q.hours)) + '</span>' : '') + (q.phone ? '<a href="tel:' + esc(q.phone.replace(/[^\d+]/g, '')) + '">' + esc(q.phone) + '</a>' : '') + (q.website ? '<a target="_blank" rel="noopener" href="' + esc(web(q.website)) + '">Website</a>' : '') + '</div><div class="row">' + (b ? '<button class="btn main small" type="button" data-pl="open">Open</button>' + (inRound || noGo(b) ? '' : '<button class="btn small" type="button" data-pl="round">Add to this route</button>') : '<button class="btn go small" type="button" data-pl="add">' + I('plus') + 'Add to businesses</button><button class="btn small" type="button" data-pl="both">Add and visit ' + (ui.date === today() ? 'today' : E.shortDate(ui.date)) + '</button>') + '</div></div>'; }
+    put($('mapui'), h);
+  }
+  const web = u => /^https?:\/\//i.test(u) ? u : 'https://' + String(u).replace(/^\W+/, '');
+  function showPlace(x) {
+    if (!x) { if (ui.place) { ui.place = null; paintMapUi(); } return; }
+    if (x.near) { const n = Near.list().find(y => y.id === x.near); if (!n) return; ui.place = Object.assign({}, n); if (!n.address) fillPlace(ui.place, ''); }
+    else if (x.mine) ui.place = { mine: x.mine };
+    else { ui.place = { name: x.name, type: x.kind ? x.kind[0].toUpperCase() + x.kind.slice(1) : '', lat: x.lat, lng: x.lng, address: '', phone: '', website: '', hours: null }; fillPlace(ui.place, x.name); }
+    paintMapUi();
+  }
+  function fillPlace(p, name) { p.wait = Find.at(p, name).then(g => { for (const k of ['address', 'phone', 'website', 'hours']) if (!p[k] && g[k]) p[k] = k === 'phone' ? E.fmtPhone(g[k]) : g[k]; }).catch(() => {}).then(() => { p.wait = null; if (ui.place === p) paintMapUi(); }); }
+  async function addPlace(round) {
+    const p = ui.place; if (!p || p.mine) return; if (p.wait) { toast('Getting the address\u2026'); await p.wait; }
+    const b = { id: S.uid(), space: space().id, name: p.name || p.address || 'New business', type: p.type || '', address: p.address || '', phone: p.phone || '', website: p.website || '', contact: '', notes: '', aka: '', log: [], treats: 1, refers: false, special: null, hours: p.hours || null, hoursSource: p.hours ? 'from OpenStreetMap, confirm before relying on it' : '', hoursChecked: p.hours ? p.checked || '' : '', avoid: false, avoidWhy: '', stay: '', mood: 'new', lat: p.lat, lng: p.lng, geo: 'ok' };
+    const undo = S.act(() => { S.put('biz', b, true); if (round) { const n = structuredClone(run()); n.added.push(b.id); if (E.hoursOn(b, n.date).state === 'closed') n.force.push(b.id); S.put('runs', n, true); } }); ui.place = { mine: b.id }; paintMapUi();
+    toast(b.name + (round ? ' added and on this route' : ' added to Businesses'), [['Edit', () => openBiz(b.id)], ['Undo', () => { ui.place = null; undo(); }]]);
+  }
 
   // ---------- businesses ----------
-  const FILTERS = [['all', 'All'], ['due', 'Not visited in 30 days'], ['nolist', 'On no list'], ['unk', 'Hours unknown'], ['nopin', 'Needs address'], ['avoid', "Don't go"]];
-  const onLists = b => lists().filter(l => l.stops.includes(b.id)).map(l => l.name).join(' ');
+  const FILTERS = [['all', 'All'], ['name', 'Needs a name'], ['due', 'Not visited in 30 days'], ['unk', 'Hours unknown'], ['nopin', 'Needs address'], ['avoid', "Don't go"]];
+  const onLists = b => [shelf(b) === 'no' ? '' : MOOD[shelf(b)], cityOf(b)].concat(lists().filter(l => l.stops.includes(b.id)).map(l => l.name)).join(' ');
   function bizRows() {
-    const score = new Map(), q = ui.q.trim(), on = new Set(lists().flatMap(l => l.stops)), cut = E.addDays(today(), -30);
-    return mine('biz').filter(b => (!q || (score.set(b.id, E.match(q, b, onLists(b))), score.get(b.id) > 0)) && ({ all: true, due: !b.avoid && lastVisit(b.id) < cut, nolist: !b.avoid && !on.has(b.id), unk: !b.avoid && !b.hours, nopin: !hasPin(b), avoid: !!b.avoid })[ui.filter]).sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0) || byName(a, b));
+    const score = new Map(), q = ui.q.trim(), cut = E.addDays(today(), -30), city = ui.city;
+    return mine('biz').filter(b => (!q || (score.set(b.id, E.match(q, b, onLists(b))), score.get(b.id) > 0)) && (!city || cityOf(b) === city) && ({ all: true, name: E.badName(b), due: !noGo(b) && lastVisit(b.id) < cut, unk: !noGo(b) && !b.hours, nopin: !hasPin(b), avoid: noGo(b) })[ui.filter]).sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0) || byName(a, b));
   }
   function paintBiz() {
-    const all = mine('biz'), listed = new Set(lists().flatMap(l => l.stops)), go = all.filter(b => !b.avoid && (!listed.size || listed.has(b.id))).sort(byName), cut = E.addDays(today(), -30), v = go.filter(b => lastVisit(b.id) >= cut), set = new Set(v.map(b => b.id)), n = Math.max(100, go.length);
-    const rows = bizRows();
-    put($('v-biz'), '<div class="row"><h1 class="grow">' + go.length + ' of 100 picked</h1><button class="btn main" data-do="newbiz">' + I('plus') + 'Add business</button><button class="btn" data-do="import">' + I('up') + 'Import spreadsheet</button></div>'
-      + '<div class="panel"><div class="board" role="img" aria-label="' + v.length + ' of ' + go.length + ' businesses visited in the last 30 days">' + Array.from({ length: n }, (_, i) => { const b = v.concat(go.filter(x => !set.has(x.id)))[i]; return b ? '<i class="' + (set.has(b.id) ? 'v' : 't') + '" data-biz="' + esc(b.id) + '" title="' + esc(b.name) + '"></i>' : '<i></i>'; }).join('') + '</div><div class="key"><span class="v">' + v.length + ' visited in the last 30 days</span><span>' + (go.length - v.length) + ' still to see</span><span class="o">' + Math.max(0, 100 - go.length) + ' open spots</span></div>' + (all.length > go.length ? '<p class="muted" style="font-size:14px">Also saved: ' + all.filter(b => !b.avoid && listed.size && !listed.has(b.id)).length + ' on no list, ' + all.filter(b => b.avoid).length + ' marked don\u2019t go.</p>' : '') + '</div>'
+    const all = mine('biz'), go = all.filter(b => !noGo(b)).sort(byName), cut = E.addDays(today(), -30), v = go.filter(b => lastVisit(b.id) >= cut), set = new Set(v.map(b => b.id)), n = Math.max(100, go.length), bad = all.filter(E.badName).length;
+    if (ui.filter === 'name' && !bad) ui.filter = 'all'; const C = [...new Set(all.map(cityOf))].sort(), F = FILTERS.filter(f => f[0] !== 'name' || bad); if (ui.city && !C.includes(ui.city)) ui.city = '';
+    put($('v-biz'), '<div class="row"><h1 class="grow">' + go.length + ' of 100 picked</h1><button class="btn main" data-do="newbiz">' + I('plus') + 'Add business</button><button class="btn" data-do="onmap">' + I('pin') + 'Find on the map</button><button class="btn" data-do="import">' + I('up') + 'Import</button></div>'
+      + (bad ? '<div class="notice red" style="margin:0">' + plural(bad, 'business shows', 'businesses show') + ' an address where the name should be.<button class="text" data-do="names"' + (ui.naming ? ' disabled' : '') + '>' + (ui.naming ? 'Looking them up\u2026' : 'Look up the names') + '</button><button class="text" data-do="import">Load a Dream100 list</button></div>' : '')
+      + '<div class="panel"><div class="board" role="img" aria-label="' + v.length + ' of ' + go.length + ' businesses visited in the last 30 days">' + Array.from({ length: n }, (_, i) => { const b = v.concat(go.filter(x => !set.has(x.id)))[i]; return b ? '<i class="' + (set.has(b.id) ? 'v' : 't') + '" data-biz="' + esc(b.id) + '" title="' + esc(b.name) + '"></i>' : '<i></i>'; }).join('') + '</div><div class="key"><span class="v">' + v.length + ' visited in the last 30 days</span><span>' + (go.length - v.length) + ' still to see</span><span class="o">' + Math.max(0, 100 - go.length) + ' open spots</span></div>' + (all.length > go.length ? '<p class="muted" style="font-size:14px">Also saved: ' + (all.length - go.length) + ' marked don\u2019t go.</p>' : '') + '</div>'
       + geoNote()
-      + '<div><label class="sr" for="q">Search businesses</label><input id="q" type="search" placeholder="Search name, street, city, phone or notes" value="' + esc(ui.q) + '" autocomplete="off"></div>'
-      + '<div class="chips" role="group" aria-label="Filter">' + FILTERS.map(f => '<button type="button" class="chip" data-filter="' + f[0] + '" aria-pressed="' + (ui.filter === f[0]) + '">' + f[1] + '</button>').join('') + '</div><div class="box" id="bizrows">' + rowsHtml(rows) + '</div>');
+      + '<div class="row" style="flex-wrap:nowrap"><div class="grow"><label class="sr" for="q">Search businesses</label><input id="q" type="search" placeholder="Search name, street, city, phone or notes" value="' + esc(ui.q) + '" autocomplete="off"></div><label class="sr" for="city">City</label><select id="city" style="width:auto;max-width:44%"><option value="">All cities</option>' + C.map(c => '<option' + (ui.city === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div>'
+      + '<div class="chips" role="group" aria-label="Filter">' + F.map(f => '<button type="button" class="chip" data-filter="' + f[0] + '" aria-pressed="' + (ui.filter === f[0]) + '">' + f[1] + '</button>').join('') + '</div><div class="box" id="bizrows">' + rowsHtml(bizRows()) + '</div>');
   }
-  const rowsHtml = rows => rows.length ? rows.map(b => { const l = lastVisit(b.id), on = lists().filter(x => x.stops.includes(b.id)); return '<button type="button" class="biz' + (b.avoid ? ' avoid' : '') + '" data-biz="' + esc(b.id) + '"><span><strong>' + esc(b.name) + '</strong>' + (b.aka ? ' <span class="muted">(' + esc(b.aka) + ')</span>' : '') + '<br><span class="muted">' + esc(b.address || 'No address') + '</span><span class="tags">' + (b.avoid ? '<span class="tag no">' + I('ban') + 'Don\u2019t go</span>' + (b.avoidWhy ? '<span>' + esc(b.avoidWhy) + '</span>' : '') : on.map(x => '<span class="tag">' + esc(x.name) + '</span>').join('') + (b.refers ? '<span class="tag ref">Refers us</span>' : '') + (b.hours ? '' : '<span class="tag unk">Hours: Unknown</span>')) + (hasPin(b) ? '' : '<span class="tag no">Needs address</span>') + '</span></span><span class="muted" style="text-align:end">' + (l ? 'Visited<br>' + niceDate(l, { month: 'short', day: 'numeric' }) : 'Not visited<br>yet') + '</span></button>'; }).join('') : '<div class="empty"><p>' + (mine('biz').length ? 'Nothing matches. Clear the search or pick another filter.' : 'No businesses here yet. Import your spreadsheet or add one by hand.') + '</p></div>';
+  const rowsHtml = rows => rows.length ? rows.map(b => { const l = lastVisit(b.id); return '<button type="button" class="biz' + (noGo(b) ? ' avoid' : '') + '" data-biz="' + esc(b.id) + '"><span><strong>' + esc(b.name) + '</strong>' + (b.aka ? ' <span class="muted">(' + esc(b.aka) + ')</span>' : '') + '<br><span class="muted">' + esc(b.address || 'No address') + (b.phone ? '<br>' + esc(b.phone) : '') + '</span><span class="tags">' + moodTag(b) + (noGo(b) && b.avoidWhy ? '<span>' + esc(b.avoidWhy) + '</span>' : '') + (E.badName(b) ? '<span class="tag no">Needs a name</span>' : '') + (b.refers ? '<span class="tag ref">Refers us</span>' : '') + (b.always ? '<span class="tag">Always included</span>' : '') + (b.hours ? '' : '<span class="tag unk">Hours: Unknown</span>') + (hasPin(b) ? '' : '<span class="tag no">Needs address</span>') + '</span></span><span class="muted" style="text-align:end">' + (l ? 'Visited<br>' + niceDate(l, { month: 'short', day: 'numeric' }) : 'Not visited<br>yet') + '</span></button>'; }).join('') : '<div class="empty"><p>' + (mine('biz').length ? 'Nothing matches. Clear the search or pick another filter.' : 'No businesses here yet. Import your spreadsheet or add one by hand.') + '</p></div>';
+  // Names for businesses that only have an address: match them to what OpenStreetMap knows at that spot or phone number
+  async function findNames() {
+    const bad = () => mine('biz').filter(E.badName); if (ui.naming || !bad().length) return; ui.naming = true; paint();
+    const P = mine('biz').filter(hasPin); if (P.length) { S.prefs.near = true; const mid = v => v.sort((x, y) => x - y)[v.length >> 1], la = mid(P.map(b => b.lat)), ln = mid(P.map(b => b.lng)); await Near.load({ s: la - 0.33, n: la + 0.33, w: ln - 0.38, e: ln + 0.38 }); }
+    const N = Near.list().filter(n => n.name), hit = new Map();
+    for (const b of bad()) { const tel = E.digits(b.phone), c = N.filter(n => (tel && E.digits(n.phone) === tel) || (hasPin(b) && E.haversine(b, n) < 60)).sort((x, y) => (E.digits(y.phone) === tel) - (E.digits(x.phone) === tel) || (hasPin(b) ? E.haversine(b, x) - E.haversine(b, y) : 0)); if (c.length && (c.length === 1 || E.digits(c[0].phone) === tel || new Set(c.map(x => x.name)).size === 1)) hit.set(b.id, c[0]); }
+    ui.naming = false; const undo = S.act(() => { for (const [id, n] of hit) { const b = biz(id); S.put('biz', Object.assign({}, b, { name: n.name, address: b.address || b.name, type: b.type || n.type, phone: b.phone || n.phone, website: b.website || n.website, hours: b.hours || n.hours, hoursSource: b.hours ? b.hoursSource : n.hours ? 'from OpenStreetMap, confirm before relying on it' : '' }), true); } });
+    const left = bad().length; if (left) ui.filter = 'name'; paint(); toast(plural(hit.size, 'name') + ' found' + (left ? ', ' + left + ' still missing' : ''), hit.size ? [['Undo', undo]] : []);
+  }
 
-  // ---------- set lists ----------
+  // ---------- lists ----------
   function paintLists() {
-    const L = lists();
-    put($('v-lists'), '<div class="row"><h1 class="grow">Set lists</h1><button class="btn main" data-do="newlist">' + I('plus') + 'New set list</button></div><p class="muted">The stops you hit every time, by area. One-offs live on the day they\u2019re for and never change these unless you say \u201cfor good\u201d.</p>'
-      + (L.length ? '<div class="lists">' + L.map(l => {
-        const st = l.stops.map(biz).filter(Boolean).sort(byName), wk = [1, 2, 3, 4, 5, 6, 0].map(d => { const o = st.filter(b => !b.avoid && b.hours && (b.hours[E.DAYS[d]] || []).length).length; return [d, o]; }), max = Math.max(...wk.map(x => x[1])), unk = st.filter(b => !b.avoid && !b.hours).length;
-        return '<article class="panel"><div class="row"><h2 class="grow">' + esc(l.name) + '</h2><span class="muted">' + plural(st.length, 'stop') + '</span></div><div><div class="week" role="group" aria-label="Known open stops by weekday">' + wk.map(x => '<div class="' + (max && x[1] === max ? 'best' : '') + '">' + E.DAY_NAMES[x[0]].slice(0, 3) + '<b>' + x[1] + '</b></div>').join('') + '</div><p class="muted" style="font-size:14px;margin-top:6px">Stops known to be open each day' + (unk ? '. ' + unk + ' with hours unknown' : '') + '</p></div>'
-          + '<ul class="plainlist">' + st.map(b => '<li><button type="button" data-biz="' + esc(b.id) + '">' + esc(b.name) + (b.avoid ? ' <span class="tag no">Don\u2019t go</span>' : '') + '</button><button class="icon" type="button" data-off="' + esc(l.id) + '" data-id="' + esc(b.id) + '" aria-label="Take ' + esc(b.name) + ' off ' + esc(l.name) + ' for good">' + I('x') + '</button></li>').join('') + '</ul>'
-          + '<div class="row"><button class="btn go small" data-planlist="' + esc(l.id) + '">Plan this today</button><button class="btn small" data-fill="' + esc(l.id) + '">Add stops</button><button class="text" data-rename="' + esc(l.id) + '">Rename or delete</button></div></article>';
-      }).join('') + '</div>' : '<div class="panel empty"><h2>No set lists yet</h2><p>Make one for each area you drive, like \u201cNorth side\u201d or \u201cOwasso\u201d. Importing a spreadsheet with a city column makes them for you.</p></div>'));
+    const all = mine('biz'), G = MOODS.concat([['no', 'Don\u2019t go']]), L = lists();
+    const cards = G.map(([k, name]) => {
+      const st = all.filter(b => shelf(b) === k).sort((a, b) => cityOf(a) < cityOf(b) ? -1 : cityOf(a) > cityOf(b) ? 1 : byName(a, b)); if (k === 'no' && !st.length) return '';
+      const by = new Map(); for (const b of st) by.set(cityOf(b), (by.get(cityOf(b)) || []).concat(b)); const open = ui.shelf === k, stay = k === 'hate' || k === 'no';
+      return '<article class="panel shelf s-' + k + '"><div class="row"><h2 class="grow">' + I(k === 'no' ? 'ban' : k) + esc(name).toUpperCase() + '</h2><b class="n">' + st.length + '</b></div><p class="muted">' + { love: 'They refer people, ask for more cards, or light up when you walk in.', like: 'Friendly or fine. Worth keeping on the route.', new: 'No visits yet.', hate: 'Asked us to stop or treated us badly. Never put on a route.', no: 'Closed, moved or not worth it. Never put on a route.' }[k] + '</p>'
+        + (st.length ? '<div class="cities">' + [...by].sort((a, b) => b[1].length - a[1].length).map(c => stay ? '<span class="tag">' + esc(c[0]) + ' ' + c[1].length + '</span>' : '<button type="button" class="chip small" data-plan="' + k + '" data-in="' + esc(c[0]) + '" aria-label="Plan ' + esc(name) + ' in ' + esc(c[0]) + '">' + esc(c[0]) + ' <b>' + c[1].length + '</b></button>').join('') + '</div>' : '')
+        + '<ul class="plainlist">' + (open ? st : st.slice(0, 6)).map(b => '<li><button type="button" data-biz="' + esc(b.id) + '">' + esc(b.name) + '<br><span class="muted">' + esc(cityOf(b)) + (stay && b.avoidWhy ? '. ' + esc(b.avoidWhy) : lastVisit(b.id) ? ', visited ' + niceDate(lastVisit(b.id), { month: 'short', day: 'numeric', year: 'numeric' }) : '') + '</span></button><select data-move="' + esc(b.id) + '" aria-label="Move ' + esc(b.name) + ' to another list"><option value="">Move</option>' + G.filter(x => x[0] !== k).map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></li>').join('') + '</ul>'
+        + '<div class="row">' + (st.length > 6 ? '<button class="text" type="button" data-shelf="' + k + '">' + (open ? 'Show fewer' : 'Show all ' + st.length) + '</button>' : '') + (stay || !st.length ? '' : '<button class="btn go small" type="button" data-plan="' + k + '">Plan these today</button>') + '</div></article>'; }).join('');
+    put($('v-lists'), '<div class="row"><h1 class="grow">Lists</h1><button class="btn" data-do="newlist">' + I('plus') + 'New list</button></div><p class="muted">Every business sits on one of these. Tap a city to plan just those, or move a business when things change.</p><div class="lists">' + cards
+      + L.map(l => { const st = l.stops.map(biz).filter(Boolean).sort(byName); return '<article class="panel"><div class="row"><h2 class="grow">' + esc(l.name) + '</h2><b class="n">' + st.length + '</b></div><ul class="plainlist">' + st.map(b => '<li><button type="button" data-biz="' + esc(b.id) + '">' + esc(b.name) + (noGo(b) ? ' <span class="tag no">Don\u2019t go</span>' : '') + '<br><span class="muted">' + esc(cityOf(b)) + '</span></button><button class="icon" type="button" data-off="' + esc(l.id) + '" data-id="' + esc(b.id) + '" aria-label="Take ' + esc(b.name) + ' off ' + esc(l.name) + '">' + I('x') + '</button></li>').join('') + '</ul><div class="row"><button class="btn go small" data-planlist="' + esc(l.id) + '">Plan this today</button><button class="btn small" data-fill="' + esc(l.id) + '">Add stops</button><button class="text" data-rename="' + esc(l.id) + '">Rename or delete</button></div></article>'; }).join('') + '</div>');
+  }
+  function moveTo(id, k) {
+    const b = biz(id), go = why => change(b.name + ' moved to ' + (k === 'no' ? 'Don\u2019t go' : MOOD[k]), () => S.put('biz', Object.assign({}, biz(id), k === 'no' ? { avoid: true, avoidWhy: why, mood: b.mood === 'hate' ? 'like' : b.mood || '' } : { mood: k, moodBy: 'you', avoid: k === 'hate', avoidWhy: k === 'hate' ? why : '' }), true));
+    if (k !== 'no' && k !== 'hate') return go('');
+    dialog(k === 'hate' ? b.name + ' hates us?' : 'Don\u2019t go to ' + b.name, '<label class="fld">What happened? Everyone sees this as the warning<input id="f-r" placeholder="Asked us not to come back" value="' + esc(b.avoidWhy || '') + '"></label>', '<button class="btn bad" type="submit">Move it</button>', h => { h.q('#f-r').focus(); h.d._submit = () => { const w = h.q('#f-r').value.trim(); h.close(); go(w); }; });
   }
 
   // ---------- visits ----------
+  const later = r => r.ended != null || r.date < today();
+  function review(r, line) { const t = Track.of(r.id); return { t, flags: E.audit({ planned: r.planned && r.planned.length ? r.planned : r.order, marks: r.marks, checks: t.checks, pts: t.pts, biz, leg: Drive.leg, stay: stayOf, line, over: later(r) }) }; }
+  const FLAG = { skip: 'skipped', missed: 'never reached', order: 'out of order', extra: 'not on the plan', away: 'checked off from elsewhere', gap: 'long gap', off: 'off route' };
   function paintPast() {
-    const R = mine('runs').filter(r => Object.keys(r.marks).length).sort((a, b) => a.date < b.date ? 1 : -1), n = { completed: 0, skipped: 0, closed: 0 }, cut = E.addDays(today(), -30);
+    const boss = manager(), me = who(), R = mine('runs').filter(r => (Object.keys(r.marks).length || r.began != null) && (boss || r.who === me)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0), n = { completed: 0, skipped: 0, closed: 0 }, cut = E.addDays(today(), -30);
     for (const r of R) if (r.date >= cut) for (const k in r.marks) n[r.marks[k].s]++;
-    put($('v-past'), '<h1>Visits</h1>' + (R.length ? '<div class="panel"><h2>Last 30 days</h2><div class="sum"><div><b>' + n.completed + '</b>completed</div><div><b>' + n.skipped + '</b>skipped</div><div><b>' + n.closed + '</b>closed</div></div></div><div class="panel"><table><thead><tr><th>Round</th><th class="n">Done</th><th class="n">Skipped</th><th class="n">Closed</th></tr></thead><tbody>' + R.map(r => { const c = s => Object.values(r.marks).filter(x => x.s === s).length; return '<tr><td><button class="text" style="padding:0;min-height:32px" data-goto="' + r.date + '">' + niceDate(r.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) + '</button><br><span class="muted">' + esc([r.lists.map(x => (S.get('lists', x) || {}).name).filter(Boolean).join(', '), r.by].filter(Boolean).join(', ')) + '</span></td><td class="n">' + c('completed') + '</td><td class="n">' + c('skipped') + '</td><td class="n">' + c('closed') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="panel empty"><p>Check off a stop as completed, skipped or closed and it shows up here.</p></div>'));
+    put($('v-past'), '<h1>Visits</h1>' + (R.length ? '<div class="panel"><h2>Last 30 days</h2><div class="sum"><div><b>' + n.completed + '</b>completed</div><div><b>' + n.skipped + '</b>skipped</div><div><b>' + n.closed + '</b>closed</div></div></div>'
+      + (boss ? '<p class="muted">' + (S.cloud && S.cloud.user ? 'Only managers see the routes and alerts below. Workers see their own visits and nothing else.' : 'Routes and alerts will be for managers only once shared sign-in is on. Right now this is just your device.') + '</p>' : '')
+      + '<div class="lists">' + R.slice(0, ui.allRuns ? 999 : 30).map(r => {
+        r = Object.assign(emptyRun(r.date), r); const c = k => Object.values(r.marks).filter(x => x.s === k).length, f = boss ? review(r).flags : [], by = {}; for (const x of f) by[x.k] = (by[x.k] || 0) + 1;
+        return '<article class="panel visit"><div class="row"><h2 class="grow">' + niceDate(r.date, { weekday: 'short', month: 'short', day: 'numeric' }) + '</h2>' + (r.by ? '<span>' + esc(r.by) + '</span>' : '') + '</div><p class="muted">' + esc(r.cities.concat(r.lists.map(x => (S.get('lists', x) || {}).name)).filter(Boolean).join(', ') || 'Picked by hand') + '</p><div class="sum"><div><b>' + c('completed') + '</b>completed</div><div><b>' + c('skipped') + '</b>skipped</div><div><b>' + c('closed') + '</b>closed</div></div>'
+          + (boss ? f.length ? '<div class="row" style="gap:6px">' + Object.entries(by).map(x => '<span class="tag no">' + x[1] + ' ' + FLAG[x[0]] + '</span>').join('') + '</div>' : '<p><span class="tag ref">Followed the plan</span></p>' : '')
+          + '<div class="row">' + (boss ? '<button class="btn main small" type="button" data-route="' + esc(r.id) + '">See the route driven</button>' : '') + (r.who === me ? '<button class="text" data-goto="' + r.date + '">Open that day</button>' : '') + '</div></article>'; }).join('') + '</div>' + (R.length > 30 && !ui.allRuns ? '<button class="btn" type="button" data-do="allruns">Show all ' + R.length + '</button>' : '') : '<div class="panel empty"><p>Check off a stop as completed, skipped or closed and it shows up here.</p></div>'));
+  }
+  // Manager's view of one round: planned line, driven line, and everything that didn't go to plan
+  function routeBox(id) {
+    const r = Object.assign(emptyRun(today()), S.get('runs', id)); if (!manager()) return; const { t } = review(r), planned = (r.planned && r.planned.length ? r.planned : r.order).map(biz).filter(b => b && hasPin(b)), went = marksInOrder(r).filter(i => biz(i)), start = startOf(r), home = backOf(r) && start;
+    const at = m => m == null ? '' : E.clock(m), rank = new Map((r.planned || []).map((x, i) => [x, i + 1]));
+    dialog((r.by ? r.by + ', ' : '') + niceDate(r.date, { weekday: 'long', month: 'short', day: 'numeric' }), '<div class="pickmap tall"></div><div class="key routekey"><span class="pl">Planned</span><span class="dr">Driven</span></div><p class="muted" data-how></p><div data-flags></div><div><h3>Stop by stop</h3><table><thead><tr><th>Stop</th><th class="n">Plan</th><th class="n">Checked off</th></tr></thead><tbody>'
+      + went.map((i, k) => { const m = r.marks[i], b = biz(i), c = t.checks.find(x => x.id === i), d = c && c.lat != null && hasPin(b) ? E.haversine(c, b) : null; return '<tr><td><strong>' + (k + 1) + '. ' + esc(b.name) + '</strong><br><span class="tag' + (m.s === 'completed' ? ' ref' : ' no') + '">' + m.s[0].toUpperCase() + m.s.slice(1) + (m.why ? ': ' + esc(m.why) : '') + '</span>' + (m.note ? '<br>' + esc(m.note) : '') + '</td><td class="n">' + (rank.has(i) ? rank.get(i) : 'Added') + '</td><td class="n">' + at(m.at) + (d == null ? '' : '<br><span class="muted">' + (d < 250 ? 'at the stop' : E.miles(d) + ' away') + '</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>', '', h => {
+        const spots = went.map(i => ({ i, c: t.checks.find(x => x.id === i) })), trail = t.pts.map(p => ({ lat: p[0], lng: p[1], t: p[2] })).concat(t.checks.filter(c => c.lat != null).map(c => ({ lat: c.lat, lng: c.lng, t: c.t }))).sort((a, b) => a.t - b.t), rough = trail.length < 2, drove = rough ? (start ? [start] : []).concat(went.filter(i => r.marks[i].s !== 'skipped').map(biz).filter(hasPin)) : trail.filter((p, i, a) => !i || i === a.length - 1 || E.haversine(p, a[i - 1]) > 30);
+        h.q('[data-how]').textContent = rough ? 'No location was saved for this round, so the driven line joins the stops in the order they were checked off.' : 'Location was saved at each check-off and while Dream100 was open. In between, the line follows the most likely roads.';
+        const M = h.d._map = new RouteMap(h.q('.pickmap'), { center: start ? [start.lng, start.lat] : undefined }), pins = spots.map((x, k) => { const b = biz(x.i), m = r.marks[x.i]; return { id: x.i, lat: b.lat, lng: b.lng, label: String(k + 1), kind: m.s === 'completed' ? 'done' : 'skip', title: (k + 1) + '. ' + b.name + ', ' + m.s }; }).filter(p => p.lat).concat(planned.filter(b => !r.marks[b.id]).map(b => ({ id: b.id, lat: b.lat, lng: b.lng, label: '!', kind: 'avoid', title: 'Never reached: ' + b.name })));
+        const P = (start ? [start] : []).concat(planned, home && planned.length ? [start] : []), line = a => a.map(p => [p.lng, p.lat]); let plan = line(P), drive = line(drove);
+        const draw = () => M.set({ pins, path: drive, plan }), flags = l => { const f = review(r, l).flags; h.q('[data-flags]').innerHTML = f.length ? '<h3>Didn\u2019t go to plan</h3><ul class="flags">' + f.map(x => '<li><span>' + at(x.at) + '</span>' + esc(x.text) + '</li>').join('') + '</ul>' : '<p><span class="tag ref">Followed the plan</span></p>'; }; draw(); flags(null);
+        const thin = a => { while (a.length > 80) a = a.filter((_, i) => i % 2 === 0 || i === a.length - 1); return a; };
+        Drive.path(P).then(c => { if (c && h.d.open) { plan = c; draw(); flags(c); } }); Drive.path(thin(drove)).then(c => { if (c && h.d.open) { drive = c; draw(); } });
+      });
   }
 
   // ---------- settings ----------
   function paintSet() {
     const s = space(), c = S.cloud;
-    put($('v-set'), '<h1>Settings</h1><div class="lists"><div class="panel"><h2>' + esc(s.name) + '</h2><p><strong>Start from:</strong> ' + (s.start ? esc((s.start.label ? s.start.label + ', ' : '') + s.start.address) : 'Not set') + '</p><p>Leave at ' + E.clock(E.toMin(s.leave)) + ', ' + s.stay + ' min per stop, ' + (s.back === false ? 'finish at the last stop' : 'return to start') + '</p><div class="row"><button class="btn small" data-do="editspace">Edit location</button><button class="btn small" data-do="newspace">' + I('plus') + 'Add location</button></div><p class="muted">Each location keeps its own businesses, set lists and visits.</p></div>'
+    put($('v-set'), '<h1>Settings</h1><div class="lists"><div class="panel"><h2>' + esc(s.name) + '</h2><p><strong>Start from:</strong> ' + (s.start ? esc((s.start.label ? s.start.label + ', ' : '') + s.start.address) : 'Not set') + '</p><p>Leave at ' + E.clock(E.toMin(s.leave)) + ', ' + s.stay + ' min per stop, ' + (s.back === false ? 'finish at the last stop' : 'return to start') + '</p><div class="row"><button class="btn small" data-do="editspace">Edit location</button><button class="btn small" data-do="newspace">' + I('plus') + 'Add location</button></div><p class="muted">Each location keeps its own businesses, lists and visits.</p></div>'
+      + (manager() ? '<div class="panel"><h2>Route recording</h2><label class="check"><input type="checkbox" id="trackon"' + (s.track === false ? '' : ' checked') + '>Record the route during a round</label><p class="muted">Runs only between Start round and End round, and whoever is driving sees a notice the whole time. Managers see the result under Visits. A phone only shares its location while Dream100 is on screen, so check-offs always save the place and time too.</p></div>' : '')
       + '<div class="panel"><h2>Directions open in</h2><div>' + seg() + '</div><p class="muted">Switch any time. Both show live traffic once you\u2019re driving; times in Dream100 are normal driving times without traffic.</p></div>'
-      + '<div class="panel"><h2>Your data</h2><div class="row"><button class="btn small" data-do="import">Import spreadsheet</button><button class="btn small" data-do="csv">Export spreadsheet</button><button class="btn small" data-do="backup">Save backup</button><button class="btn small" data-do="restore">Restore backup</button></div></div>'
-      + '<div class="panel"><h2>Phone, computer and team</h2>' + (c ? c.panel(esc) : '<p>Everything is saved in this browser on this device only. ' + (DEMO ? 'The website version will share between devices once sign-in is set up.' : 'Use a backup to copy it to another device until shared sign-in is switched on.') + '</p>') + '</div></div><p class="muted" style="font-size:14px">Map: OpenFreeMap, OpenMapTiles. Roads, places and drive times: OpenStreetMap contributors and FOSSGIS. Addresses: US Census Bureau.</p>');
+      + '<div class="panel"><h2>Your data</h2><div class="row"><button class="btn small" data-do="import">Import or load a list</button><button class="btn small" data-do="csv">Export spreadsheet</button><button class="btn small" data-do="backup">Save backup</button><button class="btn small" data-do="restore">Restore backup</button></div></div>'
+      + '<div class="panel"><h2>Phone, computer and team</h2>' + (c ? c.panel(esc) : '<p>Everything is saved in this browser on this device only. ' + (DEMO ? 'The website version will share between devices once sign-in is set up.' : 'Use a backup to copy it to another device until shared sign-in is switched on.') + '</p>') + '</div></div><p class="muted" style="font-size:14px">Map: OpenFreeMap, OpenMapTiles. Aerial photos: US Geological Survey. Roads, places and drive times: OpenStreetMap contributors and FOSSGIS. Addresses: US Census Bureau.</p>');
   }
 
   // ---------- dialogs ----------
@@ -284,16 +398,15 @@
   }
 
   function openBiz(id, preset) {
-    const old = id ? biz(id) : null, b = Object.assign({ id: S.uid(), space: space().id, name: '', type: '', address: '', phone: '', website: '', contact: '', notes: '', aka: '', log: [], treats: 1, refers: false, special: null, hours: null, hoursSource: '', hoursChecked: '', closedDates: [], avoid: false, avoidWhy: '', stay: '' }, old ? structuredClone(old) : preset || {}), st = { lat: b.lat == null ? null : b.lat, lng: b.lng == null ? null : b.lng };
-    const L = lists(), H = b.hours || {}, dayRow = i => { const k = E.DAYS[i], v = H[k], mode = v == null ? 'u' : v.length ? 'o' : 'c', a = v && v[0], z = v && v[v.length - 1]; return '<div data-dayrow="' + k + '"><span>' + E.DAY_NAMES[i].slice(0, 3) + '</span><select id="h-' + k + '" aria-label="' + E.DAY_NAMES[i] + '"><option value="u"' + (mode === 'u' ? ' selected' : '') + '>Unknown</option><option value="o"' + (mode === 'o' ? ' selected' : '') + '>Open</option><option value="c"' + (mode === 'c' ? ' selected' : '') + '>Closed</option></select><div class="t"' + (mode === 'o' ? '' : ' hidden') + '><input type="time" id="a-' + k + '" aria-label="' + E.DAY_NAMES[i] + ' opens" value="' + (a ? E.toHHMM(a[0]) : '') + '"><span>to</span><input type="time" id="z-' + k + '" aria-label="' + E.DAY_NAMES[i] + ' closes" value="' + (z ? E.toHHMM(z[1] % 1440) : '') + '"></div></div>'; };
+    const old = id ? biz(id) : null, b = Object.assign({ id: S.uid(), space: space().id, name: '', type: '', address: '', phone: '', website: '', contact: '', notes: '', aka: '', log: [], treats: 1, refers: false, special: null, hours: null, hoursSource: '', hoursChecked: '', avoid: false, avoidWhy: '', stay: '', mood: 'new' }, old ? structuredClone(old) : preset || {}), st = { lat: b.lat == null ? null : b.lat, lng: b.lng == null ? null : b.lng };
+    const H = b.hours || {}; let mood = moodOf(b); const dayRow = (i, at) => { const k = E.DAYS[i], v = H[k], mode = v == null ? 'u' : v.length ? 'o' : 'c', a = v && v[0], z = v && v[v.length - 1]; return '<div data-dayrow="' + k + '"><span>' + E.DAY_NAMES[i].slice(0, 3) + '</span><select id="h-' + k + '" aria-label="' + E.DAY_NAMES[i] + '"><option value="u"' + (mode === 'u' ? ' selected' : '') + '>Unknown</option><option value="o"' + (mode === 'o' ? ' selected' : '') + '>Open</option><option value="c"' + (mode === 'c' ? ' selected' : '') + '>Closed</option></select><div class="t"' + (mode === 'o' ? '' : ' hidden') + '><input type="time" id="a-' + k + '" aria-label="' + E.DAY_NAMES[i] + ' opens" value="' + (a ? E.toHHMM(a[0]) : '') + '"><span>to</span><input type="time" id="z-' + k + '" aria-label="' + E.DAY_NAMES[i] + ' closes" value="' + (z ? E.toHHMM(z[1] % 1440) : '') + '"></div>' + (at ? '<button class="copyday" type="button" data-prev="' + k + '" aria-label="Copy previous day to ' + E.DAY_NAMES[i] + '">' + I('copy') + 'Copy previous</button>' : '') + '</div>'; };
     const past = old ? diary(old) : [];
     dialog(old ? old.name : 'New business',
-      '<label class="fld">Business name<input id="f-name" value="' + esc(b.name) + '" autocomplete="off"></label>' + addressField(b.address, 'Address') + '<div><div class="pickmap"></div><p class="muted" data-pin style="font-size:14px;margin-top:5px"></p></div>'
+      '<label class="fld">Business name<input id="f-name" value="' + esc(old && E.badName(b) ? '' : b.name) + '" autocomplete="off"' + (old && E.badName(b) ? ' placeholder="Type the real name, or press Find"' : '') + '></label>' + addressField(b.address, 'Address') + '<div><div class="pickmap"></div><p class="muted" data-pin style="font-size:14px;margin-top:5px"></p></div>'
+      + '<div class="fld"><span>How do they feel about us?</span><div class="moods" role="group">' + MOODS.map(m => '<button type="button" class="chip m-' + m[0] + '" data-mood="' + m[0] + '" aria-pressed="' + (mood === m[0]) + '">' + I(m[0]) + m[1] + '</button>').join('') + '</div></div>'
       + '<div class="fld"><span>Should we go here?</span><div class="seg" role="group"><button type="button" data-av="0" aria-pressed="' + !b.avoid + '">Yes, visit</button><button type="button" data-av="1" aria-pressed="' + !!b.avoid + '">Don\u2019t go</button></div><input id="f-why" placeholder="Why not? Shown as the warning" value="' + esc(b.avoidWhy) + '"' + (b.avoid ? '' : ' hidden') + ' aria-label="Why not to go"></div>'
-      + '<fieldset style="border:0;padding:0;margin:0" class="hrs"><legend style="font-weight:600;padding:0;margin-bottom:6px">Opening hours <span class="muted" style="font-weight:400" data-src></span></legend>' + [1, 2, 3, 4, 5, 6, 0].map(dayRow).join('') + '<button class="text" type="button" data-copy>Copy Monday to Tuesday\u2013Friday</button></fieldset>'
-      + '<div class="fld"><label for="f-cd">Closed on certain dates</label><div class="row" style="flex-wrap:nowrap"><input type="date" id="f-cd"><button class="btn" type="button" data-addcd>Add</button></div><div class="chips" data-cds></div></div>'
-      + '<div class="fld"><span>Set lists</span>' + (L.length ? L.map(l => '<label class="check"><input type="checkbox" data-on="' + esc(l.id) + '"' + (l.stops.includes(b.id) || (preset && preset.list === l.id) ? ' checked' : '') + '>' + esc(l.name) + '</label>').join('') : '<small>No set lists yet.</small>') + '</div>'
-      + '<div class="two"><label class="fld">Type<input id="f-type" list="types" value="' + esc(b.type) + '" placeholder="Vet, groomer, pet store"></label><label class="fld">Minutes at this stop<input id="f-stay" type="number" min="1" max="600" inputmode="numeric" value="' + esc(b.stay) + '" placeholder="' + esc(space().stay) + '"></label><label class="fld">Treat boxes to bring<input id="f-treats" type="number" min="0" max="50" inputmode="numeric" value="' + esc(boxes(b)) + '"></label><label class="fld">Contact person<input id="f-contact" value="' + esc(b.contact) + '"></label><label class="fld">Phone<input id="f-phone" type="tel" value="' + esc(b.phone) + '"></label></div><label class="fld">Website<input id="f-website" inputmode="url" value="' + esc(b.website) + '"></label><label class="fld">Good to know<small>Shown on the stop every time: how to find it, what they want</small><textarea id="f-notes">' + esc(b.notes) + '</textarea></label><label class="fld">Other names<input id="f-aka" value="' + esc(b.aka) + '" placeholder="Old name, so search still finds it"></label><label class="check"><input type="checkbox" id="f-refers"' + (b.refers ? ' checked' : '') + '>They refer people to us</label>'
+      + '<fieldset style="border:0;padding:0;margin:0" class="hrs"><legend style="font-weight:600;padding:0;margin-bottom:6px">Opening hours <span class="muted" style="font-weight:400" data-src></span></legend>' + [1, 2, 3, 4, 5, 6, 0].map(dayRow).join('') + '</fieldset>'
+      + '<div class="two"><label class="fld">Type<input id="f-type" list="types" value="' + esc(b.type) + '" placeholder="Vet, groomer, pet store"></label><label class="fld">Minutes at this stop<input id="f-stay" type="number" min="1" max="600" inputmode="numeric" value="' + esc(b.stay) + '" placeholder="' + esc(space().stay) + '"></label><label class="fld">Treat boxes to bring<input id="f-treats" type="number" min="0" max="50" inputmode="numeric" value="' + esc(boxes(b)) + '"></label><label class="fld">Contact person<input id="f-contact" value="' + esc(b.contact) + '"></label><label class="fld">Phone<input id="f-phone" type="tel" value="' + esc(b.phone) + '"></label></div><div class="fld"><label for="f-website">Website</label><div class="row" style="flex-wrap:nowrap"><input id="f-website" inputmode="url" value="' + esc(b.website) + '">' + (b.website ? '<a class="btn" target="_blank" rel="noopener" href="' + esc(web(b.website)) + '">Open</a>' : '') + '</div></div><label class="fld">Good to know<small>Shown on the stop every time: how to find it, what they want</small><textarea id="f-notes">' + esc(b.notes) + '</textarea></label><label class="fld">Other names<input id="f-aka" value="' + esc(b.aka) + '" placeholder="Old name, so search still finds it"></label><label class="check"><input type="checkbox" id="f-refers"' + (b.refers ? ' checked' : '') + '>They refer people to us</label><label class="check"><input type="checkbox" id="f-always"' + (b.always ? ' checked' : '') + '>Always include when the route covers this city</label>'
       + '<datalist id="types">' + [...new Set(mine('biz').map(x => x.type).filter(Boolean))].map(t => '<option value="' + esc(t) + '">').join('') + '</datalist>'
       + (past.length ? '<div><h3>Visits and notes</h3><ul class="diary">' + past.map(x => '<li><b>' + (x.d ? longDate(x.d) : esc(x.l)) + '</b>' + (x.s ? ' <span class="tag">' + x.s[0].toUpperCase() + x.s.slice(1) + '</span>' : '') + (x.by ? ' <span class="muted">' + esc(x.by) + '</span>' : '') + (x.t ? '<br>' + esc(x.t) : '') + '</li>').join('') + '</ul></div>' : ''),
       '<button class="btn main" type="submit">' + (old ? 'Save' : 'Add business') + '</button>' + (old && b.phone ? '<a class="btn" href="tel:' + esc(b.phone.replace(/[^\d+]/g, '')) + '">' + I('phone') + 'Call</a>' : '') + (old ? '<button class="text bad" type="button" data-del style="margin-inline-start:auto">Delete</button>' : ''),
@@ -301,29 +414,29 @@
         const { d, q, qa, close } = h; let touched = false; const src = () => { q('[data-src]').textContent = b.hoursSource && b.hours ? '(' + b.hoursSource + (b.hoursChecked ? ', ' + b.hoursChecked : '') + ')' : ''; }; src();
         const show = pinMap(h, st);
         finder(h, { name: () => q('#f-name').value, hours: true, pick: g => {
-          st.lat = g.lat; st.lng = g.lng; if (g.address) q('#f-address').value = g.address; if (!q('#f-name').value && g.name) q('#f-name').value = g.name;
+          st.lat = g.lat; st.lng = g.lng; if (g.address) q('#f-address').value = g.address; if (!q('#f-name').value && g.name && !E.looksAddress(g.name)) q('#f-name').value = g.name;
           if (g.phone && !q('#f-phone').value) q('#f-phone').value = g.phone; if (g.website && !q('#f-website').value) q('#f-website').value = g.website; if (g.kind && g.name && !q('#f-type').value) q('#f-type').value = g.kind[0].toUpperCase() + g.kind.slice(1);
           if (g.hours && !readHours(qa)) { b.hoursSource = 'from OpenStreetMap, confirm before relying on it'; b.hoursChecked = g.hoursChecked; fillHours(q, g.hours); b.hours = g.hours; touched = false; src(); } show();
         } });
         q('#f-address').addEventListener('input', () => { h.moved = true; });
-        qa('[data-av]').forEach(x => x.onclick = () => { b.avoid = x.dataset.av === '1'; qa('[data-av]').forEach(y => y.setAttribute('aria-pressed', y === x)); q('#f-why').hidden = !b.avoid; if (b.avoid) q('#f-why').focus(); });
+        const go = no => { b.avoid = no; qa('[data-av]').forEach(y => y.setAttribute('aria-pressed', (y.dataset.av === '1') === no)); q('#f-why').hidden = !no; if (no) q('#f-why').focus(); };
+        qa('[data-av]').forEach(x => x.onclick = () => go(x.dataset.av === '1'));
+        let picked = false; qa('[data-mood]').forEach(x => x.onclick = () => { const was = mood; mood = x.dataset.mood; picked = true; qa('[data-mood]').forEach(y => y.setAttribute('aria-pressed', y === x)); if (mood === 'hate') go(true); else if (was === 'hate') go(false); });
         q('.hrs').addEventListener('change', e => { touched = true; const r = e.target.closest('[data-dayrow]'); if (r && e.target.tagName === 'SELECT') r.querySelector('.t').hidden = e.target.value !== 'o'; });
-        q('[data-copy]').onclick = () => { touched = true; for (const k of ['tue', 'wed', 'thu', 'fri']) { q('#h-' + k).value = q('#h-mon').value; q('#a-' + k).value = q('#a-mon').value; q('#z-' + k).value = q('#z-mon').value; q('[data-dayrow=' + k + '] .t').hidden = q('#h-mon').value !== 'o'; } };
-        const cds = () => { q('[data-cds]').innerHTML = b.closedDates.slice().sort().map(x => '<button type="button" class="chip" data-rm="' + x + '" aria-label="Remove ' + x + '">' + niceDate(x) + ' ' + I('x') + '</button>').join(''); qa('[data-rm]').forEach(x => x.onclick = () => { b.closedDates = b.closedDates.filter(y => y !== x.dataset.rm); cds(); }); }; cds();
-        q('[data-addcd]').onclick = () => { const v = q('#f-cd').value; if (v && !b.closedDates.includes(v)) b.closedDates.push(v); q('#f-cd').value = ''; cds(); };
+        const order = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+        qa('[data-prev]').forEach(x => x.onclick = () => { touched = true; const k = x.dataset.prev, y = order[order.indexOf(k) - 1]; for (const f of ['h', 'a', 'z']) q('#' + f + '-' + k).value = q('#' + f + '-' + y).value; q('[data-dayrow=' + k + '] .t').hidden = q('#h-' + k).value !== 'o'; });
         if (q('[data-del]')) q('[data-del]').onclick = () => { close(); change(old.name + ' deleted', () => { for (const l of mine('lists')) if (l.stops.includes(old.id)) S.put('lists', Object.assign({}, l, { stops: l.stops.filter(x => x !== old.id) }), true); S.del('biz', old.id, true); }); };
         d._submit = () => {
           const v = x => q('#f-' + x).value.trim(), name = v('name') || v('address'); if (!name) { q('#f-name').focus(); return toast('Give it a name first'); }
           const hrs = readHours(qa); if (hrs === false) return toast('Check the hours: each open day needs an opening and closing time');
-          const n = Object.assign(b, { name, address: v('address'), type: v('type'), stay: v('stay'), contact: v('contact'), phone: v('phone'), website: v('website'), notes: q('#f-notes').value.trim(), aka: v('aka'), treats: Math.max(0, +v('treats') || 0), refers: q('#f-refers').checked, avoidWhy: b.avoid ? v('why') : '', lat: st.lat, lng: st.lng }); delete n.list; delete n.addTo;
+          const n = Object.assign(b, { name, address: v('address'), type: v('type'), stay: v('stay'), contact: v('contact'), phone: v('phone'), website: v('website'), notes: q('#f-notes').value.trim(), aka: v('aka'), treats: Math.max(0, +v('treats') || 0), refers: q('#f-refers').checked, always: q('#f-always').checked, mood, avoidWhy: b.avoid ? v('why') : '', lat: st.lat, lng: st.lng }); delete n.addTo; delete n.closedDates; if (picked) n.moodBy = 'you'; if (n.phone) n.phone = E.fmtPhone(n.phone);
           if (touched) { // keep lunch breaks on days that were not changed
             const keep = old && old.hours; n.hours = hrs; if (hrs && keep) for (const k of E.DAYS) if (keep[k] && keep[k].length > 1 && hrs[k] && hrs[k].length && hrs[k][0][0] === keep[k][0][0] && hrs[k][0][1] === keep[k][keep[k].length - 1][1]) hrs[k] = keep[k];
             n.hoursSource = hrs ? 'entered by you' : ''; n.hoursChecked = hrs ? niceDate(today(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
           }
           if (h.moved && old && old.address !== n.address && old.lat === n.lat && old.lng === n.lng) { n.lat = n.lng = null; n.geo = ''; } // new address, old pin: look it up again
-          const on = new Set(qa('[data-on]').filter(x => x.checked).map(x => x.dataset.on)), addTo = preset && preset.addTo;
-          close();
-          S.act(() => { S.put('biz', n, true); for (const l of lists()) { const has = l.stops.includes(n.id); if (has !== on.has(l.id)) S.put('lists', Object.assign({}, l, { stops: has ? l.stops.filter(x => x !== n.id) : l.stops.concat(n.id) }), true); } if (addTo) { const r = structuredClone(run()); if (![...on].some(x => r.lists.includes(x))) r.added.push(n.id); S.put('runs', r, true); } });
+          const addTo = preset && preset.addTo; close();
+          S.act(() => { S.put('biz', n, true); if (addTo) { const r = structuredClone(run()); r.added.push(n.id); S.put('runs', r, true); } });
           toast(old ? 'Saved' : name + ' added'); Geo.run(); plan();
         };
         if (!old) q('#f-name').focus();
@@ -337,61 +450,74 @@
   }
 
   function addStop() {
-    const r = run(), s = sort(r), inRound = new Set(s.go.map(b => b.id)), L = lists(), tl = model(); let q = '', perm = false, lid = r.lists[0] || (L[0] || {}).id;
+    const r = run(), s = sort(r), inRound = new Set(s.go.map(b => b.id)), tl = model(); let q = '', perm = false;
     const extra = b => { // roughly what the detour costs, before asking the road service
       if (!hasPin(b)) return null; const st = startOf(r), seq = (st ? [st] : []).concat(tl.stops, backOf(r) && st ? [st] : []); if (seq.length < 2) return seq[0] ? Drive.leg(seq[0], b)[0] : null;
       let low = Infinity; for (let i = 0; i < seq.length - 1; i++) low = Math.min(low, Drive.leg(seq[i], b)[0] + Drive.leg(b, seq[i + 1])[0] - Drive.leg(seq[i], seq[i + 1])[0]); if (!(backOf(r) && st)) low = Math.min(low, Drive.leg(seq[seq.length - 1], b)[0]); return Math.max(0, low);
     };
     const cost = new Map(mine('biz').map(b => [b.id, extra(b)]));
-    dialog('Add a stop', '<div class="fld"><span>How long for?</span><div class="seg" role="group"><button type="button" data-p="0" aria-pressed="true">This round only</button><button type="button" data-p="1" aria-pressed="false"' + (L.length ? '' : ' disabled') + '>For good</button></div><label class="fld" data-lid hidden>Onto which set list?<select id="f-lid">' + L.map(l => '<option value="' + esc(l.id) + '"' + (l.id === lid ? ' selected' : '') + '>' + esc(l.name) + '</option>').join('') + '</select></label></div><div><label class="sr" for="f-q">Search</label><input id="f-q" type="search" placeholder="Search your businesses" autocomplete="off"></div><div class="box" data-rows style="border:1px solid var(--line)"></div>', '<button class="btn" type="button" data-new>' + I('plus') + 'It\u2019s a new business</button>', ({ q: $q, qa, close }) => {
+    dialog('Add a stop', '<div class="fld"><span>How long for?</span><div class="seg" role="group"><button type="button" data-p="0" aria-pressed="true">This route only</button><button type="button" data-p="1" aria-pressed="false">Every time</button></div><small data-hint></small></div><div><label class="sr" for="f-q">Search</label><input id="f-q" type="search" placeholder="Search your businesses" autocomplete="off"></div><div class="box" data-rows style="border:1px solid var(--line)"></div>', '<button class="btn" type="button" data-new>' + I('plus') + 'It\u2019s a new business</button>', ({ q: $q, qa, close }) => {
       const rows = () => {
-        const c = mine('biz').filter(b => !inRound.has(b.id) && (!q || E.match(q, b, onLists(b)))).sort((a, b) => (q ? E.match(q, b, '') - E.match(q, a, '') : 0) || (a.avoid ? 1 : 0) - (b.avoid ? 1 : 0) || (cost.get(a.id) ?? 1e9) - (cost.get(b.id) ?? 1e9) || byName(a, b)).slice(0, 60);
-        $q('[data-rows]').innerHTML = c.map(b => { const h = E.hoursOn(b, r.date); return '<button type="button" class="biz' + (b.avoid ? ' avoid' : '') + '" data-pick="' + esc(b.id) + '"' + (b.avoid ? ' disabled' : '') + '><span><strong>' + esc(b.name) + '</strong><br><span class="muted">' + esc(b.address) + '</span><span class="tags">' + (b.avoid ? '<span class="tag no">Don\u2019t go</span>' : h.state === 'closed' ? '<span class="tag no">' + esc(h.why) + '</span>' : h.state === 'unknown' ? '<span class="tag unk">Hours: Unknown</span>' : '') + '</span></span><span class="muted">' + (b.avoid || cost.get(b.id) == null ? '' : 'about +' + Math.max(1, Math.round(cost.get(b.id) / 60)) + ' min') + '</span></button>'; }).join('') || '<div class="empty"><p>' + (q ? 'No match. Add it as a new business.' : 'Every business is already on this round.') + '</p></div>';
-        qa('[data-pick]').forEach(x => x.onclick = () => {
-          const b = biz(x.dataset.pick), l = S.get('lists', lid), closed = E.hoursOn(b, r.date).state === 'closed'; close();
-          change(b.name + (perm ? ' added to ' + l.name + ' for good' : ' added to this round'), () => {
-            if (perm && !l.stops.includes(b.id)) S.put('lists', Object.assign({}, l, { stops: l.stops.concat(b.id) }), true);
-            const n = structuredClone(run()); n.removed = n.removed.filter(i => i !== b.id); const covered = n.lists.some(i => (S.get('lists', i) || { stops: [] }).stops.includes(b.id));
-            if (!covered && !n.added.includes(b.id)) n.added.push(b.id); if (closed && !n.force.includes(b.id)) n.force.push(b.id); S.put('runs', n, true);
-          });
-        });
+        $q('[data-hint]').textContent = perm ? 'It will always be included when the route covers its city.' : 'It comes off again after this day.';
+        const c = mine('biz').filter(b => !inRound.has(b.id) && (!q || E.match(q, b, onLists(b)))).sort((a, b) => (q ? E.match(q, b, '') - E.match(q, a, '') : 0) || (noGo(a) ? 1 : 0) - (noGo(b) ? 1 : 0) || (cost.get(a.id) ?? 1e9) - (cost.get(b.id) ?? 1e9) || byName(a, b)).slice(0, 60);
+        $q('[data-rows]').innerHTML = c.map(b => { const h = E.hoursOn(b, r.date); return '<button type="button" class="biz' + (noGo(b) ? ' avoid' : '') + '" data-pick="' + esc(b.id) + '"' + (noGo(b) ? ' disabled' : '') + '><span><strong>' + esc(b.name) + '</strong><br><span class="muted">' + esc(b.address) + '</span><span class="tags">' + moodTag(b) + (noGo(b) ? '' : h.state === 'closed' ? '<span class="tag no">' + esc(h.why) + '</span>' : h.state === 'unknown' ? '<span class="tag unk">Hours: Unknown</span>' : '') + '</span></span><span class="muted">' + (noGo(b) || cost.get(b.id) == null ? '' : 'about +' + Math.max(1, Math.round(cost.get(b.id) / 60)) + ' min') + '</span></button>'; }).join('') || '<div class="empty"><p>' + (q ? 'No match. Add it as a new business.' : 'Every business is already on this route.') + '</p></div>';
+        qa('[data-pick]').forEach(x => x.onclick = () => { const b = biz(x.dataset.pick), closed = E.hoursOn(b, r.date).state === 'closed'; close(); change(b.name + (perm ? ' will be included every time' : ' added to this route'), () => { if (perm) S.put('biz', Object.assign({}, b, { always: true }), true); const n = structuredClone(run()); n.removed = n.removed.filter(i => i !== b.id); if (!n.added.includes(b.id)) n.added.push(b.id); if (closed && !n.force.includes(b.id)) n.force.push(b.id); S.put('runs', n, true); }); });
       }; rows();
       $q('#f-q').oninput = e => { q = e.target.value.trim().toLowerCase(); rows(); };
-      qa('[data-p]').forEach(x => x.onclick = () => { perm = x.dataset.p === '1'; qa('[data-p]').forEach(y => y.setAttribute('aria-pressed', y === x)); $q('[data-lid]').hidden = !perm; });
-      $q('#f-lid').onchange = e => { lid = e.target.value; };
-      $q('[data-new]').onclick = () => { const name = $q('#f-q').value.trim(); close(); openBiz(null, { name, addTo: true, list: perm ? lid : null }); };
+      qa('[data-p]').forEach(x => x.onclick = () => { perm = x.dataset.p === '1'; qa('[data-p]').forEach(y => y.setAttribute('aria-pressed', y === x)); rows(); });
+      $q('[data-new]').onclick = () => { const name = $q('#f-q').value.trim(); close(); openBiz(null, { name, addTo: true, always: perm }); };
     });
   }
 
   function moreFor(id) {
-    const m = model(), b = biz(id), on = m.r.lists.map(l => S.get('lists', l)).filter(l => l && l.stops.includes(id)), i = m.stops.findIndex(x => x.id === id), L = lists(), names = on.map(l => l.name).join(' and ');
+    const m = model(), b = biz(id), i = m.stops.findIndex(x => x.id === id);
     dialog(b.name, '<div class="row"><button class="btn grow" type="button" data-mv="-1"' + (i ? '' : ' disabled') + '>Move earlier</button><button class="btn grow" type="button" data-mv="1"' + (i < m.stops.length - 1 ? '' : ' disabled') + '>Move later</button></div>'
-      + '<button class="btn" type="button" data-t="once">Take off this round only</button>'
-      + (on.length ? '<button class="btn" type="button" data-t="good">Take off ' + esc(names) + ' for good</button>' : L.length ? '<div class="fld"><label for="f-keep">Keep this one-off for good on</label><div class="row" style="flex-wrap:nowrap"><select id="f-keep">' + L.map(l => '<option value="' + esc(l.id) + '">' + esc(l.name) + '</option>').join('') + '</select><button class="btn" type="button" data-t="keep">Keep</button></div></div>' : '')
-      + '<button class="btn bad" type="button" data-t="avoid">' + I('ban') + 'Mark don\u2019t go</button><button class="text" type="button" data-t="open">Open details</button>', '', ({ q, qa, close }) => {
+      + '<button class="btn" type="button" data-t="once">Take off this route only</button><button class="btn" type="button" data-t="always">' + (b.always ? 'Stop including it every time' : 'Always include in ' + esc(cityOf(b)) + ' routes') + '</button><button class="btn bad" type="button" data-t="avoid">' + I('ban') + 'Take off for good</button><button class="text" type="button" data-t="open">Open details</button>', '', ({ qa, close }) => {
         qa('[data-mv]').forEach(x => x.onclick = () => { close(); const o = m.stops.map(s => s.id), j = i + +x.dataset.mv; [o[i], o[j]] = [o[j], o[i]]; const go = m.s.go; change('Moved', () => { const n = structuredClone(run()); n.order = o; n.sort = 'manual'; n.plan = planKey(n, go); S.put('runs', n, true); }); });
         qa('[data-t]').forEach(x => x.onclick = () => {
-          const t = x.dataset.t, keep = q('#f-keep') && q('#f-keep').value; close(); if (t === 'open') return openBiz(id);
-          if (t === 'avoid') return dialog('Don\u2019t go to ' + b.name, '<label class="fld">Why? Everyone sees this as the warning<input id="f-r" placeholder="Asked us not to come back"></label>', '<button class="btn bad" type="submit">Mark don\u2019t go</button>', h => { h.q('#f-r').focus(); h.d._submit = () => { const w = h.q('#f-r').value.trim(); h.close(); change(b.name + ' marked don\u2019t go', () => S.put('biz', Object.assign({}, biz(id), { avoid: true, avoidWhy: w }), true)); }; });
-          change(b.name + (t === 'once' ? ' taken off this round' : t === 'good' ? ' taken off ' + names + ' for good' : ' kept on ' + S.get('lists', keep).name), () => {
-            const n = structuredClone(run());
-            if (t === 'once') { if (on.length) n.removed.push(id); n.added = n.added.filter(y => y !== id); delete n.marks[id]; }
-            if (t === 'good') { for (const l of on) S.put('lists', Object.assign({}, l, { stops: l.stops.filter(y => y !== id) }), true); n.added = n.added.filter(y => y !== id); delete n.marks[id]; }
-            if (t === 'keep') { const l = S.get('lists', keep); if (!l.stops.includes(id)) S.put('lists', Object.assign({}, l, { stops: l.stops.concat(id) }), true); }
-            S.put('runs', n, true);
-          });
+          const t = x.dataset.t; close(); if (t === 'open') return openBiz(id); if (t === 'avoid') return moveTo(id, 'no');
+          if (t === 'always') return change(b.name + (b.always ? ' is picked like the others again' : ' will be included every time'), () => S.put('biz', Object.assign({}, b, { always: !b.always }), true));
+          change(b.name + ' taken off this route', () => { const n = structuredClone(run()); if (m.s.from[id]) n.removed.push(id); n.added = n.added.filter(y => y !== id); delete n.marks[id]; S.put('runs', n, true); });
         });
       });
   }
 
+  // ---------- a round from start to finish ----------
+  const setOut = (n, stops) => { n.began = nowMin(); n.ended = null; if (!n.planned || !n.planned.length) n.planned = stops; };
+  function begin() {
+    const stops = model().stops.map(b => b.id), go = rec => { edit(r => setOut(r, stops)); if (rec) Track.begin(run()); paint(); };
+    if (space().track === false || !navigator.geolocation) return go(false); if (S.prefs.trackOk) return go(true);
+    dialog('Start round', '<p><strong>Your route gets recorded while you\u2019re out.</strong> ' + (S.cloud && S.cloud.user ? 'Your manager sees where and when each stop was checked off, and your path while Dream100 is open.' : 'It saves where and when each stop was checked off, and your path while Dream100 is open.') + '</p><p>It starts now and stops when you press End round. Your phone will ask to share your location. Keep Dream100 on screen for the fullest route.</p>', '<button class="btn go" type="submit">Start and record</button><button class="btn" type="button" data-plain>Start without location</button>', h => { h.d._submit = () => { S.setPref('trackOk', true); h.close(); go(true); }; h.q('[data-plain]').onclick = () => { h.close(); go(false); }; });
+  }
+  function endRound() { const m = model(), left = m.stops.filter(b => !m.r.marks[b.id]).length, fin = () => { Track.end(); edit(r => { r.ended = nowMin(); }); toast('Round ended'); }; if (!left) return fin(); confirmBox('End the round?', plural(left, 'stop') + (left === 1 ? ' isn\u2019t' : ' aren\u2019t') + ' checked off yet. ' + (left === 1 ? 'It' : 'They') + ' will show as never reached.', 'End round', fin); }
+
   function mark(id, s, on) {
-    const b = biz(id), day = E.dow(ui.date), k = E.DAYS[day], n = structuredClone(run());
-    if (on) n.marks[id] = { note: (n.marks[id] || {}).note || '', s, at: ui.date === today() ? nowMin() : null, n: Math.max(0, ...Object.values(n.marks).map(x => x.n || 0)) + 1 }; else delete n.marks[id];
+    const n = structuredClone(run()), was = (n.marks[id] || {}); if (ui.date === today() && n.began == null) setOut(n, model().stops.map(x => x.id));
+    if (on) n.marks[id] = { note: was.note || '', s, at: ui.date === today() ? nowMin() : null, n: Math.max(0, ...Object.values(n.marks).map(x => x.n || 0)) + 1 }; else delete n.marks[id];
     // a stop checked out of turn moves up behind the other checked ones, so the rest still reads top to bottom
     const o = model().stops.map(x => x.id), done = marksInOrder(n).filter(x => o.includes(x)); n.order = done.concat(o.filter(x => !n.marks[x]));
     if (o.join() === n.order.join() || n.sort === 'manual') n.plan = planKey(n, sort(n).go); else n.plan = '';
     S.put('runs', n);
-    if (on && s === 'closed' && E.hoursOn(b, ui.date).state !== 'closed') toast('Marked closed', [['Closed every ' + E.DAY_NAMES[day], () => change(b.name + ' closed on ' + E.DAY_NAMES[day] + 's', () => { const h = Object.assign(Object.fromEntries(E.DAYS.map(d => [d, null])), b.hours || {}); h[k] = []; S.put('biz', Object.assign({}, biz(id), { hours: h, hoursSource: b.hoursSource || 'entered by you' }), true); })]]);
+    if (ui.date === today()) Track.check(id, on ? s : null);
+    if (on && s === 'closed') closedBox(id);
+  }
+  // Why was it closed? Quick picks first, details if there are any
+  function closedBox(id) {
+    const b = biz(id), day = E.DAY_NAMES[E.dow(ui.date)], hol = E.holiday(ui.date), m = run().marks[id] || {}; let why = m.why || (hol ? 'Holiday' : '');
+    dialog('Why was ' + b.name + ' closed?', '<div class="chips" role="group" aria-label="Reason">' + REASONS.map(x => '<button type="button" class="chip" data-why="' + esc(x) + '" aria-pressed="' + (why === x) + '">' + esc(x === 'Closed this day every week' ? 'Closed every ' + day : x) + '</button>').join('') + '</div><p class="muted" data-then></p><label class="fld">What did you see?<textarea id="f-closed" placeholder="Sign on the door, new opening date, who you talked to">' + esc(m.note || '') + '</textarea></label>', '<button class="btn main" type="submit">Save</button><button class="btn" type="button" data-skip>Skip</button>', h => {
+      const { q, qa, d, close } = h, say = () => { q('[data-then]').textContent = { 'Closed this day every week': b.name + ' will be marked closed on ' + day + 's, so it stays off ' + day + ' routes.', 'Closed for good': b.name + ' will move to Don\u2019t go.', Moved: 'After you save, you can type the new address.' }[why] || (why ? 'One-off. It stays on future routes.' : ''); }; say();
+      qa('[data-why]').forEach(x => x.onclick = () => { why = why === x.dataset.why ? '' : x.dataset.why; qa('[data-why]').forEach(y => y.setAttribute('aria-pressed', y.dataset.why === why)); say(); });
+      q('[data-skip]').onclick = close;
+      d._submit = () => {
+        const note = q('#f-closed').value.trim(); close();
+        change(why ? 'Saved: ' + why.toLowerCase() : 'Saved', () => {
+          const n = structuredClone(run()); if (n.marks[id]) Object.assign(n.marks[id], { why, note }); S.put('runs', n, true); const x = biz(id);
+          if (why === 'Closed this day every week') { const hrs = Object.assign(Object.fromEntries(E.DAYS.map(y => [y, null])), x.hours || {}); hrs[E.DAYS[E.dow(ui.date)]] = []; S.put('biz', Object.assign({}, x, { hours: hrs, hoursSource: x.hoursSource || 'entered by you' }), true); }
+          if (why === 'Closed for good') S.put('biz', Object.assign({}, x, { avoid: true, avoidWhy: 'Closed for good, seen ' + longDate(ui.date) + (note ? '. ' + note : '') }), true);
+        });
+        if (why === 'Moved') openBiz(id);
+      };
+    });
   }
 
   function wholeRoute() {
@@ -407,7 +533,7 @@
       '<button class="btn main" type="submit">Save</button>' + (cur && S.data.spaces.length > 1 && S.get('spaces', s.id) ? '<button class="text bad" type="button" data-delspace style="margin-inline-start:auto">Delete location</button>' : ''), h => {
         const { q, close, d } = h, show = pinMap(h, st); finder(h, { pick: g => { st.lat = g.lat; st.lng = g.lng; q('#f-address').value = g.address; show(); } });
         if (q('[data-here]')) q('[data-here]').onclick = () => navigator.geolocation.getCurrentPosition(p => { st.lat = p.coords.latitude; st.lng = p.coords.longitude; q('#f-address').value = ''; if (!q('#f-label').value) q('#f-label').value = 'Where I was'; show(); }, () => toast('Your location isn\u2019t available. Check the permission for this site.'), { enableHighAccuracy: true, timeout: 12000 });
-        if (q('[data-delspace]')) q('[data-delspace]').onclick = () => { close(); confirmBox('Delete ' + s.name + '?', 'This removes its businesses, set lists and visits.', 'Delete location', () => change(s.name + ' deleted', () => { for (const c of ['biz', 'lists', 'runs']) for (const x of S.data[c].filter(y => y.space === s.id)) S.del(c, x.id, true); S.del('spaces', s.id, true); })); };
+        if (q('[data-delspace]')) q('[data-delspace]').onclick = () => { close(); confirmBox('Delete ' + s.name + '?', 'This removes its businesses, lists and visits.', 'Delete location', () => change(s.name + ' deleted', () => { for (const c of ['biz', 'lists', 'runs', 'tracks']) for (const x of S.data[c].filter(y => y.space === s.id)) S.del(c, x.id, true); S.del('spaces', s.id, true); })); };
         d._submit = async () => {
           const typed = q('#f-address').value.trim();
           if (typed && st.lat == null) { toast('Finding that address\u2026'); try { const g = await Find.address(typed); if (g) { st.lat = g.lat; st.lng = g.lng; } } catch (e) {} if (st.lat == null) return toast('Couldn\u2019t find that address. Press Find or tap the map.'); }
@@ -421,13 +547,13 @@
 
   function listBox(id) {
     const l = id ? S.get('lists', id) : null;
-    dialog(l ? 'Rename or delete' : 'New set list', '<label class="fld">Area or city<input id="f-ln" value="' + esc(l ? l.name : '') + '" placeholder="North side"></label>', '<button class="btn main" type="submit">' + (l ? 'Save' : 'Make list') + '</button>' + (l ? '<button class="text bad" type="button" data-del style="margin-inline-start:auto">Delete list</button>' : ''), ({ q, d, close }) => {
+    dialog(l ? 'Rename or delete' : 'New list', '<label class="fld">List name<input id="f-ln" value="' + esc(l ? l.name : '') + '" placeholder="Holiday cookies"></label>', '<button class="btn main" type="submit">' + (l ? 'Save' : 'Make list') + '</button>' + (l ? '<button class="text bad" type="button" data-del style="margin-inline-start:auto">Delete list</button>' : ''), ({ q, d, close }) => {
       q('#f-ln').focus(); if (l) q('[data-del]').onclick = () => { close(); change(l.name + ' deleted. Its businesses are still saved', () => S.del('lists', l.id, true)); };
       d._submit = () => { const name = q('#f-ln').value.trim(); if (!name) return; close(); const n = l ? Object.assign({}, l, { name }) : { id: S.uid(), space: space().id, name, stops: [] }; S.put('lists', n); if (!l && mine('biz').length) fillBox(n.id); };
     });
   }
   function fillBox(lid) {
-    const l = S.get('lists', lid), pick = new Set(l.stops), all = mine('biz').filter(b => !b.avoid || pick.has(b.id)).sort(byName);
+    const l = S.get('lists', lid), pick = new Set(l.stops), all = mine('biz').filter(b => !noGo(b) || pick.has(b.id)).sort(byName);
     dialog('Stops on ' + l.name, '<div><label class="sr" for="f-q">Search</label><input id="f-q" type="search" placeholder="Search by name, city or type" autocomplete="off"></div><div data-rows></div>', '<button class="btn main" type="submit">Save list</button>', ({ q, d, close }) => {
       const rows = () => { const t = q('#f-q').value.trim().toLowerCase(); q('[data-rows]').innerHTML = all.filter(b => !t || E.match(t, b, onLists(b))).map(b => '<label class="check" style="padding:4px 0;border-top:1px solid var(--line)"><input type="checkbox" data-c="' + esc(b.id) + '"' + (pick.has(b.id) ? ' checked' : '') + '><span>' + esc(b.name) + '<br><span class="muted" style="font-weight:400">' + esc(b.address) + '</span></span></label>').join('') || '<p class="muted">No businesses to add yet.</p>'; }; rows();
       q('#f-q').oninput = rows; q('[data-rows]').onchange = e => { const i = e.target.dataset.c; if (e.target.checked) pick.add(i); else pick.delete(i); };
@@ -441,41 +567,51 @@
     dialog('Import spreadsheet', '<label class="fld">Excel, CSV or Dream100 file<input type="file" id="f-file" accept=".xlsx,.csv,.tsv,.txt,.json,application/json"></label><label class="fld">Or copy the rows, headings included, and paste them here<textarea id="f-paste"></textarea></label><div data-tabs></div><div data-map></div>', '<button class="btn main" type="submit" disabled>Import</button>', h => {
       const { q, qa, d, close } = h, go = q('[type=submit]'); let rows = null, map = {};
       const show = () => {
-        const head = rows[0].map((x, i) => String(x || '').trim() || 'Column ' + (i + 1)); map = E.guessColumns(rows[0]);
-        q('[data-map]').innerHTML = '<div style="display:grid;gap:14px"><h3>Match your columns</h3><div class="two">' + E.FIELDS.map(f => '<label class="fld">' + f[1] + '<select data-f="' + f[0] + '"><option value="">Not in my sheet</option>' + head.map((x, i) => '<option value="' + i + '"' + (map[f[0]] === i ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>').join('') + '</div><label class="check"><input type="checkbox" id="f-mk" checked>Make a set list for each area or city</label><div data-pre></div></div>'; pre();
+        const head = rows[0].map((x, i) => String(x || '').trim() || 'Column ' + (i + 1)); map = E.sniff(rows.slice(1), E.guessColumns(rows[0]));
+        q('[data-map]').innerHTML = '<div style="display:grid;gap:14px"><h3>Match your columns</h3><div class="two">' + E.FIELDS.map(f => '<label class="fld">' + f[1] + '<select data-f="' + f[0] + '"><option value="">Not in my sheet</option>' + head.map((x, i) => '<option value="' + i + '"' + (map[f[0]] === i ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>').join('') + '</div><div data-pre></div></div>'; pre();
         qa('[data-f]').forEach(s => s.onchange = () => { map[s.dataset.f] = s.value === '' ? null : +s.value; pre(); });
       };
-      const pre = () => { const out = E.rowsToBusinesses(rows, map), ok = out.length > 0 && (map.name != null || map.address != null); go.disabled = !ok; go.textContent = ok ? 'Import ' + plural(out.length, 'business', 'businesses') : 'Import';
-        q('[data-pre]').innerHTML = ok ? '<h3>First rows</h3><div class="box" style="border:1px solid var(--line);margin-top:8px">' + out.slice(0, 3).map(b => '<div class="biz' + (b.avoid ? ' avoid' : '') + '" style="cursor:default"><span><strong>' + esc(b.name) + '</strong><br><span class="muted">' + esc(b.address || 'No address') + '</span><br>Hours: ' + esc(E.hoursText(b.hours)) + '</span><span>' + (b.avoid ? '<span class="tag no">Don\u2019t go</span>' : esc(b.area)) + '</span></div>').join('') + '</div><p class="muted" style="margin-top:8px">' + out.filter(b => b.avoid).length + ' marked don\u2019t go, ' + out.filter(b => !b.hours).length + ' with hours unknown.</p>' : '<p class="warn">Pick which column holds the business name.</p>'; };
-      const use = r => { rows = r.filter(x => x.some(c => String(c == null ? '' : c).trim())); if (rows.length < 2) { rows = null; q('[data-map]').innerHTML = '<p class="warn">That has no rows under the headings.</p>'; go.disabled = true; } else { rows = rows.slice(E.findHead(rows)); show(); } };
-      // A workbook with a tab per area: read them all, and let the tab name be the set list
+      const pre = () => { const out = E.rowsToBusinesses(rows, map), ok = out.length > 0 && (map.name != null || map.address != null), odd = out.filter(E.badName).length; go.disabled = !ok; go.textContent = ok ? 'Import ' + plural(out.length, 'business', 'businesses') : 'Import';
+        q('[data-pre]').innerHTML = ok ? '<h3>First rows</h3><div class="box" style="border:1px solid var(--line);margin-top:8px">' + out.slice(0, 3).map(b => '<div class="biz' + (b.avoid ? ' avoid' : '') + '" style="cursor:default"><span><strong>' + esc(b.name) + '</strong><br><span class="muted">' + esc(b.address || 'No address') + '</span><br>Hours: ' + esc(E.hoursText(b.hours)) + '</span><span>' + (b.avoid ? '<span class="tag no">Don\u2019t go</span>' : esc(b.area)) + '</span></div>').join('') + '</div><p class="muted" style="margin-top:8px">' + out.filter(b => b.avoid).length + ' marked don\u2019t go, ' + out.filter(b => !b.hours).length + ' with hours unknown.</p>' + (odd > out.length / 4 ? '<p class="warn">' + odd + ' of these names look like addresses or phone numbers. Check which column holds the business name.</p>' : '') : '<p class="warn">Pick which column holds the business name.</p>'; };
+      const use = r => { rows = r.filter(x => x.some(c => String(c == null ? '' : c).trim())); if (rows.length < 2) { rows = null; q('[data-map]').innerHTML = '<p class="warn">That has no rows under the headings.</p>'; go.disabled = true; } else { const at = E.findHead(rows), g = E.guessColumns(rows[at]); if (Object.keys(g).length < 2 && rows[0].some(c => E.phoneLike(c) || E.looksAddress(c))) rows = [rows[0].map((_, i) => 'Column ' + (i + 1))].concat(rows); else rows = rows.slice(at); show(); } };
+      // A workbook with several tabs can be read in one go
       const joined = tabs => { const head = [], rowsOut = []; for (const t of tabs) { const at = t.rows[0].map(x => { const n = String(x == null ? '' : x).trim(); let i = head.findIndex(y => y.toLowerCase() === n.toLowerCase()); if (i < 0) i = head.push(n) - 1; return i; }); for (const r of t.rows.slice(1)) { const o = []; r.forEach((c, i) => { if (at[i] != null) o[at[i]] = c; }); o.tab = t.name; rowsOut.push(o); } } const col = head.push('Tab name') - 1; rowsOut.forEach(o => { o[col] = o.tab; for (let i = 0; i < col; i++) if (o[i] === undefined) o[i] = null; }); return [head].concat(rowsOut); };
       const sheets = tabs => {
-        tabs.forEach(t => { t.rows = t.rows.slice(E.findHead(t.rows)); }); const same = tabs.length > 1 && new Set(tabs.map(t => t.rows[0].map(x => String(x || '').toLowerCase().trim()).slice(0, 2).join())).size === 1; q('[data-tabs]').innerHTML = tabs.length < 2 ? '' : '<label class="fld">Which tab?<select id="f-tab"><option value="all">All ' + tabs.length + ' tabs, one set list each</option>' + tabs.map((t, i) => '<option value="' + i + '"' + (!same && !i ? ' selected' : '') + '>' + esc(t.name) + ' (' + plural(t.rows.length - 1, 'row') + ')</option>').join('') + '</select></label>';
-        const pick = v => { use(v === 'all' ? joined(tabs) : (tabs[v] || { rows: [] }).rows); if (v === 'all' && rows) { map.area = rows[0].length - 1; q('[data-f=area]').value = map.area; pre(); } };
+        tabs.forEach(t => { t.rows = t.rows.slice(E.findHead(t.rows)); }); const same = tabs.length > 1 && new Set(tabs.map(t => t.rows[0].map(x => String(x || '').toLowerCase().trim()).slice(0, 2).join())).size === 1; q('[data-tabs]').innerHTML = tabs.length < 2 ? '' : '<label class="fld">Which tab?<select id="f-tab"><option value="all">All ' + tabs.length + ' tabs together</option>' + tabs.map((t, i) => '<option value="' + i + '"' + (!same && !i ? ' selected' : '') + '>' + esc(t.name) + ' (' + plural(t.rows.length - 1, 'row') + ')</option>').join('') + '</select></label>';
+        const pick = v => { use(v === 'all' ? joined(tabs) : (tabs[v] || { rows: [] }).rows);  };
         if (tabs.length > 1) { q('#f-tab').onchange = e => pick(e.target.value); pick(q('#f-tab').value); } else pick(0);
       };
       q('#f-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; q('[data-map]').innerHTML = '<p>Reading\u2026</p>';
-        try { if (/\.json$/i.test(f.name) || f.type === 'application/json') { const x = JSON.parse(await f.text()); close(); return loadSaved(x); } if (/\.xlsx$/i.test(f.name)) { if (!window.readXlsxFile) await loadScript('vendor/read-excel-file.min.js'); const tabs = (await window.readXlsxFile(f)).map(t => ({ name: t.sheet, rows: t.data.map(r => r.map(c => c instanceof Date ? E.isoDate(c) : c)).filter(r => r.some(c => String(c == null ? '' : c).trim())) })).filter(t => t.rows.length > 1); sheets(tabs); } else use(E.parseDelimited(await f.text())); }
+        try { if (/\.json$/i.test(f.name) || f.type === 'application/json') { const x = JSON.parse(await f.text()); close(); return loadList(x); } if (/\.xlsx$/i.test(f.name)) { if (!window.readXlsxFile) await loadScript('vendor/read-excel-file.min.js'); const tabs = (await window.readXlsxFile(f)).map(t => ({ name: t.sheet, rows: t.data.map(r => r.map(c => c instanceof Date ? E.isoDate(c) : c)).filter(r => r.some(c => String(c == null ? '' : c).trim())) })).filter(t => t.rows.length > 1); sheets(tabs); } else use(E.parseDelimited(await f.text())); }
         catch (err) { q('[data-map]').innerHTML = '<p class="warn">That file couldn\u2019t be read. Save it as .xlsx or CSV and try again, or paste the rows.</p>'; } };
       q('#f-paste').oninput = e => { if (e.target.value.trim()) use(E.parseDelimited(e.target.value)); };
-      d._submit = () => { if (!rows || go.disabled) return; const mk = q('#f-mk').checked, out = E.rowsToBusinesses(rows, map); close(); bring(out, mk); };
+      d._submit = () => { if (!rows || go.disabled) return; const out = E.rowsToBusinesses(rows, map); close(); bring(out); };
     });
   }
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  function bring(out, makeLists) {
+  function bring(out) {
     let added = 0, same = 0; const have = new Map(mine('biz').map(b => [norm(b.name) + '|' + norm(b.address), b]));
     const undo = S.act(() => {
-      const L = new Map(lists().map(l => [norm(l.name), structuredClone(l)]));
+      const L = new Map(lists().map(l => [norm(l.name), structuredClone(l)])), hit = new Set();
       for (const x of out) {
-        const key = norm(x.name) + '|' + norm(x.address); let b = have.get(key); const area = x.area; delete x.area;
+        const key = norm(x.name) + '|' + norm(x.address), area = String(x.area || '').trim(); let b = have.get(key); delete x.area;
+        const feel = MOODS.find(m => norm(m[1]) === norm(area) || m[0] === norm(area)); if (feel) { x.mood = feel[0]; if (feel[0] === 'hate') x.avoid = true; }
         if (b) { same++; const n = Object.assign({}, b); for (const f of ['type', 'phone', 'contact', 'website', 'notes']) if (!n[f] && x[f]) n[f] = x[f]; if (x.log && x.log.length && !(n.log || []).length) n.log = x.log; if (!n.hours && x.hours) { n.hours = x.hours; n.hoursSource = x.hoursSource; } S.put('biz', n, true); }
-        else { added++; b = Object.assign({ id: S.uid(), space: space().id, closedDates: [], avoidWhy: '', stay: '', hoursChecked: '', lat: null, lng: null }, x); have.set(key, b); S.put('biz', b, true); }
-        if (makeLists && area && !b.avoid) { const k = norm(area); if (!L.has(k)) L.set(k, { id: S.uid(), space: space().id, name: area, stops: [] }); const l = L.get(k); if (!l.stops.includes(b.id)) l.stops.push(b.id); }
+        else { added++; b = Object.assign({ id: S.uid(), space: space().id, avoidWhy: '', stay: '', hoursChecked: '', lat: null, lng: null }, x); have.set(key, b); S.put('biz', b, true); }
+        // Cities already group themselves, so only a real list column makes a list
+        if (area && !feel && !/^(list|sheet) ?\d*$/i.test(area) && !E.looksAddress(area) && !E.CITIES.some(c => norm(c) === norm(area)) && norm(area) !== norm(cityOf(b))) { const k = norm(area); if (!L.has(k)) L.set(k, { id: S.uid(), space: space().id, name: area, stops: [] }); const l = L.get(k); if (!l.stops.includes(b.id)) l.stops.push(b.id); hit.add(k); }
       }
-      if (makeLists) for (const l of L.values()) S.put('lists', l, true);
+      for (const k of hit) S.put('lists', L.get(k), true);
     });
     ui.tab = 'biz'; paint(); toast(plural(added, 'business', 'businesses') + ' imported' + (same ? ', ' + same + ' already here' : ''), [['Undo', undo]]); Geo.run();
+  }
+  // A Dream100 list goes into the location that is open: names and blanks get filled in, anything typed by hand stays
+  function loadList(x) {
+    if (!x || x.app !== 'dream100' || !['spaces', 'biz', 'lists', 'runs'].every(c => Array.isArray(x[c]))) return toast('That isn\u2019t a Dream100 file');
+    const real = S.data.spaces.filter(s => s.id !== 'sample'), cur = space(), f = x.spaces[0] || {}, to = real.find(s => s.id === f.id) || real.find(s => norm(s.name) === norm(f.name)) || (cur && cur.id !== 'sample' ? cur : real[0]);
+    if (!to || x.spaces.length > 1) return loadSaved(x); let n; const undo = S.act(() => { n = Repair.merge(S, x, to); });
+    S.setPref('space', to.id); ui.tab = 'biz'; ui.filter = 'all'; paint(); plan(); Geo.run(); scrollTo(0, 0);
+    toast([n.fixed && plural(n.fixed, 'name') + ' fixed', n.filled && n.filled + ' filled in', n.added && n.added + ' added', n.dropped && plural(n.dropped, 'leftover') + ' removed'].filter(Boolean).join(', ') || 'Everything was already up to date', [['Undo', undo]]);
   }
   // Finds a pin for every business that has an address but no place on the map
   const Geo = {
@@ -502,9 +638,9 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
   function loadSaved(x) {
-    if (!x || x.app !== 'dream100' || !S.COLS.every(c => Array.isArray(x[c]))) return toast('That isn\u2019t a Dream100 file');
-    const undo = S.act(() => { const mineEmpty = !mine('biz').length && !mine('lists').length ? space() : null; for (const c of S.COLS) for (const o of x[c]) if (o && typeof o.id === 'string') S.put(c, o, true); if (x.spaces[0]) S.setPref('space', x.spaces[0].id); if (mineEmpty && x.spaces[0] && mineEmpty.id !== x.spaces[0].id) S.del('spaces', mineEmpty.id, true); });
-    ui.tab = 'day'; paint(); plan(); Geo.run(); scrollTo(0, 0); toast(plural(x.biz.length, 'business', 'businesses') + ' and ' + plural(x.lists.length, 'set list') + ' loaded', [['Undo', undo]]);
+    if (!x || x.app !== 'dream100' || !['spaces', 'biz', 'lists', 'runs'].every(c => Array.isArray(x[c]))) return toast('That isn\u2019t a Dream100 file');
+    const undo = S.act(() => { const mineEmpty = !mine('biz').length && !mine('lists').length ? space() : null; for (const c of S.COLS) for (const o of x[c] || []) if (o && typeof o.id === 'string') S.put(c, o, true); if (x.spaces[0]) S.setPref('space', x.spaces[0].id); if (mineEmpty && x.spaces[0] && mineEmpty.id !== x.spaces[0].id) S.del('spaces', mineEmpty.id, true); });
+    ui.tab = 'day'; paint(); plan(); Geo.run(); scrollTo(0, 0); toast(plural(x.biz.length, 'business', 'businesses') + ' loaded', [['Undo', undo]]);
   }
   function restoreBox() {
     dialog('Restore backup', '<label class="fld">Backup file<input type="file" id="f-file" accept=".json"></label><p>Businesses, lists and visits in the backup are added. Anything here with the same record is replaced.</p>', '<button class="btn main" type="submit">Restore</button>', ({ q, d, close }) => {
@@ -518,12 +654,12 @@
     dialog('Search', '<div><label class="sr" for="f-find">Search</label><input id="f-find" type="search" placeholder="Name, street, city, phone or a word from your notes" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div><div data-hits></div>', '', ({ q, d, close }) => {
       const field = q('#f-find'), hits = q('[data-hits]'); let first = null;
       const draw = () => {
-        const t = field.value.trim(), all = mine('biz'), got = t ? all.map(b => [E.match(t, b, onLists(b)), b]).filter(x => x[0]).sort((x, y) => y[0] - x[0] || (x[1].avoid ? 1 : 0) - (y[1].avoid ? 1 : 0) || byName(x[1], y[1])).slice(0, 30).map(x => x[1]) : all.filter(b => !b.avoid).sort((x, y) => { const p = lastVisit(x.id), z = lastVisit(y.id); return p < z ? 1 : p > z ? -1 : byName(x, y); }).slice(0, 8);
+        const t = field.value.trim(), all = mine('biz'), got = t ? all.map(b => [E.match(t, b, onLists(b)), b]).filter(x => x[0]).sort((x, y) => y[0] - x[0] || (noGo(x[1]) ? 1 : 0) - (noGo(y[1]) ? 1 : 0) || byName(x[1], y[1])).slice(0, 30).map(x => x[1]) : all.filter(b => !noGo(b)).sort((x, y) => { const p = lastVisit(x.id), z = lastVisit(y.id); return p < z ? 1 : p > z ? -1 : byName(x, y); }).slice(0, 8);
         first = t ? got[0] : null;
         hits.innerHTML = (t ? '' : '<p class="muted" style="margin-bottom:8px">Seen most recently</p>') + (got.map(b => {
           const h = E.hoursOn(b, ui.date), n = t && E.match(t, Object.assign({}, b, { notes: '', log: [] }), onLists(b)) === 0 ? diary(b).concat({ d: '', l: 'Good to know', t: b.notes }).find(x => E.match(t, { name: x.t }) > 0) : null;
-          return '<div class="hit' + (b.avoid ? ' avoid' : '') + '"><button type="button" class="hitname" data-open="' + esc(b.id) + '"><strong>' + esc(b.name) + '</strong>' + (b.aka ? ' <span class="muted">(' + esc(b.aka) + ')</span>' : '') + '<br><span class="muted">' + esc(b.address || 'No address') + '</span></button><div class="row" style="gap:6px">' + (b.avoid ? '<span class="tag no">' + I('ban') + 'Don\u2019t go</span><span>' + esc(b.avoidWhy) + '</span>' : (onLists(b) ? lists().filter(l => l.stops.includes(b.id)).map(l => '<span class="tag">' + esc(l.name) + '</span>').join('') : '<span class="tag">On no list</span>') + (h.state === 'unknown' ? '<span class="tag unk">Hours: Unknown</span>' : '<span class="tag">' + (h.state === 'closed' ? h.why : E.spansText(h.spans)) + '</span>')) + '</div>' + (n ? '<p class="last"><b>' + (n.d ? longDate(n.d) : esc(n.l)) + ':</b> ' + esc(n.t) + '</p>' : '')
-            + (b.avoid ? '' : '<div class="row"><a class="btn go small" target="_blank" rel="noopener" href="' + esc(E.goLink(S.prefs.app, b)) + '">' + I('nav') + 'Go</a>' + (b.phone ? '<a class="btn small" href="tel:' + esc(b.phone.replace(/[^\d+]/g, '')) + '">' + I('phone') + esc(b.phone) + '</a>' : '') + (inRound.has(b.id) ? '<span class="muted">On this round</span>' : '<button type="button" class="btn small" data-addone="' + esc(b.id) + '">' + I('plus') + 'Add to ' + (ui.date === today() ? 'today' : E.shortDate(ui.date)) + '</button>') + '</div>') + '</div>';
+          return '<div class="hit' + (noGo(b) ? ' avoid' : '') + '"><button type="button" class="hitname" data-open="' + esc(b.id) + '"><strong>' + esc(b.name) + '</strong>' + (b.aka ? ' <span class="muted">(' + esc(b.aka) + ')</span>' : '') + '<br><span class="muted">' + esc(b.address || 'No address') + '</span></button><div class="row" style="gap:6px">' + (noGo(b) ? moodTag(b) + '<span>' + esc(b.avoidWhy) + '</span>' : moodTag(b) + '<span class="tag">' + esc(cityOf(b)) + '</span>' + (h.state === 'unknown' ? '<span class="tag unk">Hours: Unknown</span>' : '<span class="tag">' + (h.state === 'closed' ? h.why : E.spansText(h.spans)) + '</span>')) + '</div>' + (n ? '<p class="last"><b>' + (n.d ? longDate(n.d) : esc(n.l)) + ':</b> ' + esc(n.t) + '</p>' : '')
+            + (noGo(b) ? '' : '<div class="row"><a class="btn go small" target="_blank" rel="noopener" href="' + esc(E.goLink(S.prefs.app, b)) + '">' + I('nav') + 'Go</a>' + (b.phone ? '<a class="btn small" href="tel:' + esc(b.phone.replace(/[^\d+]/g, '')) + '">' + I('phone') + esc(b.phone) + '</a>' : '') + (inRound.has(b.id) ? '<span class="muted">On this round</span>' : '<button type="button" class="btn small" data-addone="' + esc(b.id) + '">' + I('plus') + 'Add to ' + (ui.date === today() ? 'today' : E.shortDate(ui.date)) + '</button>') + '</div>') + '</div>';
         }).join('') || '<div class="empty"><p>Nothing matches \u201c' + esc(t) + '\u201d.</p><button type="button" class="btn" data-newone>' + I('plus') + 'Add it as a new business</button></div>');
       };
       field.oninput = draw; draw(); field.focus();
@@ -533,35 +669,45 @@
   }
   function oneOff(id) {
     const b = biz(id), closed = E.hoursOn(b, ui.date).state === 'closed'; ui.tab = 'day'; ui.sel = id;
-    change(b.name + ' added to ' + (ui.date === today() ? 'today' : E.shortDate(ui.date)) + (closed ? '. It\u2019s closed that day' : ''), () => { const n = structuredClone(run()); n.removed = n.removed.filter(i => i !== id); if (!n.lists.some(i => (S.get('lists', i) || { stops: [] }).stops.includes(id)) && !n.added.includes(id)) n.added.push(id); if (closed) n.force.push(id); S.put('runs', n, true); });
+    change(b.name + ' added to ' + (ui.date === today() ? 'today' : E.shortDate(ui.date)) + (closed ? '. It\u2019s closed that day' : ''), () => { const n = structuredClone(run()); n.removed = n.removed.filter(i => i !== id); if (!n.added.includes(id)) n.added.push(id); if (closed) n.force.push(id); S.put('runs', n, true); });
   }
 
   const DO = {
     search: searchBox,
-    newbiz: () => openBiz(), import: importBox, sample: () => { ui.date = window.D100_SAMPLE.load(S) || ui.date; paint(); plan(); scrollTo(0, 0); }, addstop: addStop, whole: wholeRoute, start: () => startBox(false), newlist: () => listBox(), retry: () => { Drive.retry(); pathFor = ''; plan(true); }, geo: () => Geo.run(),
+    newbiz: () => openBiz(), import: importBox, sample: () => { ui.date = window.D100_SAMPLE.load(S) || ui.date; paint(); plan(); scrollTo(0, 0); }, addstop: addStop, whole: wholeRoute, start: () => startBox(false), newlist: () => listBox(), names: findNames, onmap: () => { ui.tab = 'day'; ui.big = true; S.setPref('near', true); paint(); nearby(); scrollTo(0, 0); }, begin, endround: endRound, resume: () => { Track.begin(run()); paint(); }, others: () => edit(r => { const m = model(); r.skip = [...new Set(r.skip.concat(m.stops.filter(b => !r.marks[b.id]).map(b => b.id)))]; Object.assign(r, pick(r, true) || {}); }), allruns: () => { ui.allRuns = true; paint(); }, retry: () => { Drive.retry(); pathFor = ''; plan(true); }, geo: () => Geo.run(),
     editspace: () => startBox(true, space(), 'Edit location'), newspace: () => startBox(true, { id: S.uid(), name: '', start: null, stay: 10, leave: '09:00', back: true }, 'New location'), restore: restoreBox,
     backup: () => saveFile('dream100-backup-' + today() + '.json', JSON.stringify(Object.assign({ app: 'dream100' }, S.data)), 'application/json'),
-    csv: () => saveFile('dream100-businesses.csv', '\ufeff' + E.toCsv([['Business name', 'Address', 'Set lists', 'Type', 'Phone', 'Contact', 'Website', 'Hours', 'Hours source', 'Treat boxes', 'Refers us', "Don't go", 'Why', 'Last visit', 'Good to know', 'Latest note']].concat(mine('biz').sort(byName).map(b => [b.name, b.address, lists().filter(l => l.stops.includes(b.id)).map(l => l.name).join('; '), b.type, b.phone, b.contact, b.website, E.hoursText(b.hours), b.hoursSource, boxes(b), b.refers ? 'yes' : '', b.avoid ? 'yes' : '', b.avoidWhy, lastVisit(b.id), b.notes, (diary(b).find(x => x.t) || {}).t || '']))), 'text/csv')
+    csv: () => saveFile('dream100-businesses.csv', '\ufeff' + E.toCsv([['Business name', 'Address', 'City', 'List', 'Type', 'Phone', 'Contact', 'Website', 'Hours', 'Hours source', 'Treat boxes', 'Refers us', "Don't go", 'Why', 'Last visit', 'Good to know', 'Latest note']].concat(mine('biz').sort(byName).map(b => [b.name, b.address, cityOf(b), shelf(b) === 'no' ? "Don't go" : MOOD[shelf(b)], b.type, b.phone, b.contact, b.website, E.hoursText(b.hours), b.hoursSource, boxes(b), b.refers ? 'yes' : '', b.avoid ? 'yes' : '', b.avoidWhy, lastVisit(b.id), b.notes, (diary(b).find(x => x.t) || {}).t || '']))), 'text/csv')
   };
   document.addEventListener('click', e => {
-    const x = e.target.closest('[data-tab],[data-day],[data-list],[data-do],[data-app],[data-sort],[data-force],[data-back],[data-biz],[data-more],[data-filter],[data-off],[data-planlist],[data-fill],[data-rename],[data-goto],[data-cloud]'); if (!x || x.closest('dialog')) return; const a = x.dataset;
-    if (a.tab) { clearTimeout(toastT); toastEl.replaceChildren(); ui.tab = a.tab; try { history.replaceState(null, '', '#' + a.tab); } catch (err) {} paint(); if (a.tab === 'day') plan(); $('main').scrollTop = 0; scrollTo(0, 0); }
+    const x = e.target.closest('[data-tab],[data-day],[data-list],[data-do],[data-app],[data-sort],[data-force],[data-back],[data-biz],[data-more],[data-filter],[data-off],[data-planlist],[data-fill],[data-rename],[data-goto],[data-cloud],[data-city],[data-air],[data-near],[data-big],[data-look],[data-noplace],[data-pl],[data-plan],[data-shelf],[data-route],summary'); if (!x || x.closest('dialog')) return; const a = x.dataset;
+    if (a.tab) { ui.big = false; ui.place = null; clearTimeout(toastT); toastEl.replaceChildren(); ui.tab = a.tab; try { history.replaceState(null, '', '#' + a.tab); } catch (err) {} paint(); if (a.tab === 'day') plan(); $('main').scrollTop = 0; scrollTo(0, 0); }
     else if (a.day) { ui.date = E.addDays(ui.date, +a.day); ui.sel = null; paint(); plan(); }
+    else if (a.city) edit(r => { r.cities = r.cities.includes(a.city) ? r.cities.filter(i => i !== a.city) : r.cities.concat(a.city); r.skip = []; Object.assign(r, pick(r, true) || {}); });
+    else if (a.air) { S.setPref('air', a.air === '1'); map.setMode(a.air === '1' ? 'air' : 'map'); paintMapUi(); } else if ('near' in a) { S.setPref('near', S.prefs.near === false); nearby(); paintDay(); }
+    else if ('big' in a) { ui.big = !ui.big; if (!ui.big) ui.place = null; paint(); } else if ('look' in a) { const v = map.area(), P = 0.01; if (v) nearby({ s: v.s - P, w: v.w - P, n: v.n + P, e: v.e + P }); }
+    else if ('noplace' in a) showPlace(null); else if (a.pl) { if (a.pl === 'open') openBiz(ui.place.mine); else if (a.pl === 'round') { const id = ui.place.mine, big = ui.big; oneOff(id); ui.big = big; paint(); } else addPlace(a.pl === 'both'); }
+    else if (a.plan) { ui.tab = 'day'; ui.date = today(); ui.big = false; edit(r => { r.moods = [a.plan]; r.cities = a.in ? [a.in] : []; r.skip = []; Object.assign(r, pick(r, true) || {}); }); paint(); plan(); scrollTo(0, 0); }
+    else if (a.shelf) { ui.shelf = ui.shelf === a.shelf ? '' : a.shelf; paintLists(); } else if (a.route) routeBox(a.route); else if (x.tagName === 'SUMMARY') ui.trayOpen = !x.parentNode.open;
     else if (a.list) edit(r => { r.lists = r.lists.includes(a.list) ? r.lists.filter(i => i !== a.list) : r.lists.concat(a.list); });
     else if (a.do) DO[a.do] && DO[a.do](); else if (a.app) { S.setPref('app', a.app); paint(); }
     else if (a.sort) edit(r => { r.sort = a.sort; r.plan = ''; });
     else if (a.force) edit(r => { r.force.push(a.force); }); else if (a.back) edit(r => { r.removed = r.removed.filter(i => i !== a.back); });
     else if (a.more) moreFor(a.more); else if (a.filter) { ui.filter = a.filter; paintBiz(); }
-    else if (a.off) { const l = S.get('lists', a.off), b = biz(a.id); change(b.name + ' taken off ' + l.name + ' for good', () => S.put('lists', Object.assign({}, l, { stops: l.stops.filter(i => i !== a.id) }), true)); }
-    else if (a.planlist) { ui.tab = 'day'; ui.date = today(); edit(r => { if (!r.lists.includes(a.planlist)) r.lists.push(a.planlist); }); paint(); }
+    else if (a.off) { const l = S.get('lists', a.off), b = biz(a.id); change(b.name + ' taken off ' + l.name, () => S.put('lists', Object.assign({}, l, { stops: l.stops.filter(i => i !== a.id) }), true)); }
+    else if (a.planlist) { ui.tab = 'day'; ui.date = today(); edit(r => { if (!r.lists.includes(a.planlist)) r.lists.push(a.planlist); Object.assign(r, pick(r, true) || {}); }); paint(); }
     else if (a.fill) fillBox(a.fill); else if (a.rename) listBox(a.rename); else if (a.goto) { ui.tab = 'day'; ui.date = a.goto; paint(); plan(); }
-    else if (a.cloud) S.cloud && S.cloud.act(a.cloud, { toast, dialog, esc, space, confirmBox }); else if (a.biz) openBiz(a.biz);
+    else if (a.cloud) S.cloud && S.cloud.act(a.cloud, { toast, dialog, esc, space, confirmBox, merge: x => Repair.merge(S, x, space()) }); else if (a.biz) openBiz(a.biz);
   });
   document.addEventListener('change', e => {
     const t = e.target; if (t.closest('dialog')) return;
     if (t.dataset.mark) mark(t.dataset.id, t.dataset.mark, t.checked);
     else if (t.dataset.note) { const n = structuredClone(run()), k = n.marks[t.dataset.note]; if (k) { k.note = t.value.trim(); S.put('runs', n); } }
     else if (t.id === 'date' && t.value) { ui.date = t.value; ui.sel = null; paint(); plan(); }
+    else if (t.id === 'who') edit(r => { r.moods = t.value ? [t.value] : []; r.skip = []; Object.assign(r, pick(r, true) || {}); });
+    else if (t.id === 'max') { S.put('spaces', Object.assign({}, space(), { max: +t.value }), true); edit(r => { r.max = +t.value; r.skip = []; Object.assign(r, pick(r, true) || {}); }); }
+    else if (t.id === 'city') { ui.city = t.value; paintBiz(); } else if (t.dataset.move) { const id = t.dataset.move, k = t.value; t.value = ''; if (k) moveTo(id, k); }
+    else if (t.id === 'trackon') { S.put('spaces', Object.assign({}, space(), { track: t.checked })); if (!t.checked) Track.end(); }
     else if (t.id === 'space') { if (t.value === '+') { paint(); DO.newspace(); } else { S.setPref('space', t.value); ui.sel = null; paint(); plan(); Geo.run(); } }
   });
   document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; put($('bizrows'), rowsHtml(bizRows())); } });
@@ -572,9 +718,12 @@
   let seenDay = today(); document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== seenDay) { if (ui.date === seenDay) ui.date = today(); seenDay = today(); paint(); plan(); } });
 
   S.on(() => { paint(); plan(); });
-  window.App = { ui, plan, Geo, toast };
+  window.App = { ui, plan, Geo, toast, model, run, nearList, map: () => map };
   if (window.D100_BOOT) window.D100_BOOT(S, ui);
+  // Clean up after older versions and rough imports, on this device's own copy
+  if (!S.cloud && !DEMO) { const n = S.data.biz.length || S.data.spaces.length ? Repair.tidy(S) : 0; if (n) S.saveLocal(); }
   paint(); plan(); Geo.run();
+  { const r = space() && run(today()); if (r && r.began != null && r.ended == null && space().track !== false && S.prefs.trackOk && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') { Track.begin(r); paint(); } }).catch(() => {}); }
   if (window.Cloud) window.Cloud.start({ toast });
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

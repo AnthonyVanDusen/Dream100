@@ -86,5 +86,31 @@
       return null;
     }
   };
-  window.Drive = Drive; window.Find = Find;
+  // ---------- pet businesses on the map (OpenStreetMap) ----------
+  const NKEY = 'dream100.near', KINDS = { veterinary: 'Vet', animal_boarding: 'Boarding', animal_shelter: 'Rescue', animal_training: 'Training', pet: 'Pet store', pet_grooming: 'Groomer', dog_park: 'Dog park' };
+  let near = { list: [], areas: [] }; try { const n = JSON.parse(localStorage.getItem(NKEY)); if (n && n.at > Date.now() - 14 * 864e5) near = n; } catch (e) {}
+  const inside = (a, b) => a.s >= b.s && a.n <= b.n && a.w >= b.w && a.e <= b.e;
+  const Near = {
+    down: false, busy: false, list: () => near.list, has: a => near.areas.some(b => inside(a, b)),
+    async load(a) { // a = {s, w, n, e}
+      if (Near.has(a) || Near.busy) return false; Near.busy = true; Near.down = false;
+      const box = '(' + [a.s, a.w, a.n, a.e].map(v => v.toFixed(3)).join(',') + ')', q = '[out:json][timeout:40];(nwr["amenity"~"^(veterinary|animal_boarding|animal_shelter|animal_training)$"]' + box + ';nwr["shop"~"^(pet|pet_grooming)$"]' + box + ';nwr["leisure"="dog_park"]["name"]' + box + ';);out center tags;';
+      try {
+        let d = null; for (const u of ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) { const c = new AbortController(), t = setTimeout(() => c.abort(), 45000); try { const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: c.signal }); if (r.ok) { d = await r.json(); break; } } catch (e) {} finally { clearTimeout(t); } }
+        if (!d) throw new Error('down');
+        const old = new Map(near.list.map(x => [x.id, x]));
+        for (const e of d.elements) { const t = e.tags || {}, lat = e.lat || (e.center || {}).lat, lng = e.lon || (e.center || {}).lon; if (!lat || !(t.name || t.phone)) continue;
+          const st = [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), raw = t.opening_hours || '';
+          old.set(e.type[0] + e.id, { id: e.type[0] + e.id, name: t.name || '', type: KINDS[t.amenity] || KINDS[t.shop] || KINDS[t.leisure] || '', lat, lng, address: t['addr:housenumber'] ? [st, t['addr:city'], ['OK', t['addr:postcode']].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '', phone: E.fmtPhone(String(t.phone || t['contact:phone'] || '').split(';')[0]), website: t.website || t['contact:website'] || '', hours: raw ? E.parseHours(raw, { osm: true }) : null, checked: t['check_date:opening_hours'] || t.check_date || '' }); }
+        near.list = [...old.values()]; near.areas.push(a); near.at = near.at || Date.now(); try { localStorage.setItem(NKEY, JSON.stringify(near)); } catch (e) {} Near.busy = false; return true;
+      } catch (e) { Near.busy = false; Near.down = true; return false; }
+    }
+  };
+  // The street address at a spot, and whatever is known about the place there
+  Find.at = async (p, name) => {
+    let hit = null; if (name) try { const b = '&bounded=1&viewbox=' + [p.lng - 0.004, p.lat + 0.004, p.lng + 0.004, p.lat - 0.004].map(v => v.toFixed(5)).join(','), r = (await findGate(() => getJson(NOM + '?format=jsonv2&addressdetails=1&extratags=1&limit=3&q=' + encodeURIComponent(name) + b))).map(place); hit = r.sort((a, c) => E.haversine(a, p) - E.haversine(c, p))[0] || null; } catch (e) {}
+    if (hit && /^\d/.test(hit.address)) return hit;
+    const r = place(await findGate(() => getJson(NOM.replace('/search', '/reverse') + '?format=jsonv2&addressdetails=1&extratags=1&zoom=18&lat=' + p.lat + '&lon=' + p.lng))); return hit ? Object.assign(hit, { address: r.address }) : Object.assign(r, { name: name || '', phone: '', website: '', hours: null, kind: '' });
+  };
+  window.Drive = Drive; window.Find = Find; window.Near = Near;
 })();

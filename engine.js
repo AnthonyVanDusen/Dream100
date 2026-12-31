@@ -119,7 +119,6 @@
   }
   const shortDate = s => fromIso(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   function hoursOn(biz, date) {
-    if ((biz.closedDates || []).includes(date)) return { state: 'closed', why: 'Closed on ' + shortDate(date), special: true };
     const sp = biz.special && biz.special[date]; if (sp) return sp.length ? { state: 'open', spans: sp, special: true } : { state: 'closed', why: 'Closed on ' + shortDate(date), special: true };
     const v = biz.hours ? biz.hours[DAYS[dow(date)]] : null;
     if (v == null) return { state: 'unknown' };
@@ -318,7 +317,7 @@
       const raw = get(r, 'hours'), hours = parseHours(raw), av = map.avoid == null || map.avoid === '' ? '' : r[map.avoid];
       const unread = raw && !hours && !/^(unknown|n\/?a|\?+|-+)$/i.test(raw);
       return {
-        name: name || street, address, log, area: get(r, 'area') || section || city, type: get(r, 'type'), phone: get(r, 'phone'), contact: get(r, 'contact'), website: get(r, 'website'),
+        name: name || street, address, log, area: phoneLike(get(r, 'area')) ? '' : get(r, 'area') || section, type: get(r, 'type'), phone: phoneLike(get(r, 'phone')) ? fmtPhone(get(r, 'phone')) : get(r, 'phone'), contact: get(r, 'contact'), website: get(r, 'website'),
         notes: [get(r, 'notes'), unread ? 'Hours in the spreadsheet, not readable: ' + raw : ''].filter(Boolean).join('\n'),
         hours, hoursSource: hours ? 'Your spreadsheet' : '', avoid: looksAvoid(av, head[map.avoid])
       };
@@ -326,5 +325,97 @@
   }
   function toCsv(rows) { return rows.map(r => r.map(v => { v = String(v == null ? '' : v); if (/^[=+@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n'); }
 
-  root.Engine = { DAYS, DAY_NAMES, isoDate, fromIso, addDays, dow, holiday, clock, toMin, toHHMM, span, miles, parseHours, spansText, hoursText, hoursOn, fit, haversine, estimate, order, spot, goLink, routeLinks, parseDelimited, match, findHead, shortDate, FIELDS, guessColumns, rowsToBusinesses, looksAvoid, toCsv };
+  // ---------- telling names, addresses, phones and cities apart ----------
+  const CITIES = ['Tulsa', 'Broken Arrow', 'Bixby', 'Jenks', 'Owasso', 'Glenpool', 'Sapulpa', 'Sand Springs', 'Catoosa', 'Coweta', 'Claremore', 'Collinsville', 'Skiatook', 'Wagoner', 'Kiefer', 'Mounds', 'Haskell', 'Verdigris', 'Inola', 'Sperry', 'Kellyville', 'Beggs', 'Okmulgee', 'Muskogee', 'Bartlesville', 'Pryor', 'Oologah', 'Leonard', 'Prattville', 'Porter', 'Oklahoma City', 'Edmond', 'Norman', 'Moore', 'Stillwater'];
+  const PHONE = /\(?\b\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}\b/g, digits = v => String(v == null ? '' : v).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  const phoneLike = v => { const t = String(v == null ? '' : v).trim(); return /^[\d\s().+\/-]{7,24}$/.test(t) && digits(t).length >= 7 && digits(t).length <= 11 && !/^\d{4}-\d\d-\d\d/.test(t); };
+  const fmtPhone = v => { const d = digits(v); return d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : String(v || '').trim(); };
+  const ROADS = /\b(st|str|street|ave|av|avenue|rd|road|dr|drive|pl|place|blvd|boulevard|expy|expressway|expwy|hwy|highway|ln|lane|ct|court|pkwy|parkway|way|ter|terrace|cir|circle|loop|trl|trail|e?ave)\b/i;
+  const TRADE = /\b(vet|veterinar\w*|animal|pets?|hospital|clinic|groom\w*|kennels?|dogs?|paws?|salon|spa|k-?9|agriculture|boarding|daycare|resort|lodge|rescue|humane|spca|petsmart|petco|feed|supply|supplies|cat|feline|canine|center|shop|store|cafe|coffee|school|church|market|bank)\b/i;
+  function looksAddress(v) {
+    const t = String(v == null ? '' : v).trim(); if (!/^#?\d{1,6}[a-z]?\s+\S/i.test(t)) return false;
+    if (/\b(ok|oklahoma)\b\.?,?\s*\d{5}|,\s*\d{5}\s*$/i.test(t)) return true;
+    return !TRADE.test(t) && (ROADS.test(t) || /^\d+\s+[nsew]\.?\s+\S/i.test(t) || CITIES.some(c => new RegExp(',\\s*' + c + '\\b', 'i').test(t)));
+  }
+  const badName = b => { const n = String(b.name || '').trim(); return !n || phoneLike(n) || looksAddress(n) || (!!b.address && words(n).join('') === words(b.address).join('')); };
+  function cityOf(addr) {
+    const s = String(addr || '').replace(PHONE, ' ').replace(/\b(usa|united states)\b/gi, ' ').replace(/\s+/g, ' ').trim(); if (!s) return '';
+    let at = -1, hit = ''; for (const c of CITIES) { const m = [...s.matchAll(new RegExp('(?:^|[,\\s])(' + c + ')(?=\\s*(?:[,.;]|$|ok\\b|okla|\\d{5}))', 'gi'))].pop(); if (m && m.index > at) { at = m.index; hit = c; } }
+    if (hit) return hit;
+    const p = s.split(',').map(x => x.replace(/\b(ok|oklahoma)\b\.?/gi, '').replace(/\b\d{5}(-\d{4})?\b/g, '').trim());
+    for (let i = p.length - 1; i > 0; i--) if (/^[a-z][a-z .'-]{2,}$/i.test(p[i]) && !/^(suite|ste|unit|apt|bldg|building)\b/i.test(p[i]) && !ROADS.test(p[i])) return p[i].toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+    return '';
+  }
+  // House number plus the street's main word: the same place however it was typed
+  const addrKey = a => { const m = /^\W*(\d+)\s+(.*)$/.exec(String(a || '').toLowerCase().split(',')[0].replace(/[.#]/g, ' ')); if (!m) return ''; const w = m[2].split(/\s+/).filter(x => x && !/^(n|s|e|w|north|south|east|west)$/.test(x)); return w.length ? m[1] + ' ' + w[0].replace(/(\d)(st|nd|rd|th)$/, '$1') : ''; };
+  const nameKey = v => words(v).filter(w => !/^(the|and|of|inc|llc|hospital|clinic|animal|veterinary|vet|pet)$/.test(w)).join('');
+  const phonesOf = b => new Set([digits(b.phone)].concat((String(b.notes || '').match(PHONE) || []).map(digits)).filter(x => x.length === 10));
+
+  // Pair up two copies of the list. Returns [incoming, local] pairs, best evidence first.
+  function pairUp(inc, loc) {
+    const S = []; for (const a of inc) { const pa = phonesOf(a), ka = [addrKey(a.address), addrKey(a.was)].filter(Boolean), na = [a.name].concat(String(a.aka || '').split(',')).map(nameKey).filter(Boolean);
+      for (const b of loc) {
+        if (a.id === b.id) { S.push([99, a, b]); continue; }
+        const bad = badName(b), pb = phonesOf(b), kb = [addrKey(b.address), bad ? addrKey(b.name) : ''].filter(Boolean); let v = 0;
+        const ph = [...pa].some(x => pb.has(x)), ad = ka.some(x => kb.includes(x)), nm = !bad && [b.name].concat(String(b.aka || '').split(',')).map(nameKey).some(x => x && na.includes(x));
+        if (ph) v += 5; else if (digits(a.phone).length === 10 && digits(b.phone).length === 10) v -= 1; if (ad) v += 4; if (nm) v += 3;
+        if (nm && !ad && !ph && cityOf(a.address) !== cityOf(b.address)) v = 0;
+        if (nm && !ph && !ad && inc.filter(x => nameKey(x.name) === nameKey(a.name)).length > 1) v = 0; // a chain: the name alone proves nothing
+        if (ad && !ph && !nm && !bad) v = 0; // same building, different business
+        if (v >= 3) S.push([v, a, b]);
+      } }
+    S.sort((x, y) => y[0] - x[0]); const A = new Set(), L = new Set(), out = []; for (const [, a, b] of S) if (!A.has(a) && !L.has(b)) { A.add(a); L.add(b); out.push([a, b]); } return out;
+  }
+  // One record out of two. Anything typed by hand stays; an import with an address for a name is replaced.
+  function mergeBiz(loc, inc) {
+    const keep = { id: loc.id, space: loc.space };
+    if (badName(loc)) { const n = Object.assign({}, loc, inc, keep); if (loc.avoid && !inc.avoid) { n.avoid = true; n.avoidWhy = loc.avoidWhy; } if (loc.mood && loc.moodBy === 'you') { n.mood = loc.mood; n.moodBy = 'you'; } if (loc.notes && !looksAddress(loc.notes) && !phoneLike(loc.notes) && !String(inc.notes || '').includes(loc.notes.trim()) && !(inc.log || []).some(x => x.t.includes(loc.notes.trim()))) n.notes = [inc.notes, loc.notes].filter(Boolean).join('\n'); return n; }
+    const n = Object.assign({}, loc); for (const k of Object.keys(inc)) if (!(k in keep) && (n[k] == null || n[k] === '' || (Array.isArray(n[k]) && !n[k].length))) n[k] = inc[k];
+    if (!loc.hours && inc.hours) { n.hours = inc.hours; n.hoursSource = inc.hoursSource; n.hoursChecked = inc.hoursChecked; n.special = inc.special; } else if (loc.hours) { n.special = loc.special || (JSON.stringify(loc.hours) === JSON.stringify(inc.hours) ? inc.special : null); }
+    if (loc.lat == null && inc.lat != null) { n.lat = inc.lat; n.lng = inc.lng; } return n;
+  }
+
+  // ---------- which stops for a day ----------
+  // Too many for one day: take the ones that are close together and have waited longest. c = [{id, lat, lng, days, bonus}]
+  function pickDay(c, max, start) {
+    if (c.length <= max) return c.map(x => x.id);
+    const km = (a, b) => haversine(a, b) / 1000, val = x => Math.min(x.days, 400) + (x.bonus || 0), left = c.slice().sort((a, b) => val(b) - val(a) || (start ? km(start, a) - km(start, b) : 0) || (a.id < b.id ? -1 : 1));
+    const got = [left.shift()], gap = new Map(left.map(x => [x, km(x, got[0])]));
+    while (got.length < max) { let b = 0, v = -Infinity; left.forEach((x, i) => { const s = val(x) - 60 * gap.get(x); if (s > v) { v = s; b = i; } }); const n = left.splice(b, 1)[0]; got.push(n); for (const x of left) gap.set(x, Math.min(gap.get(x), km(x, n))); }
+    return got.map(x => x.id);
+  }
+
+  // ---------- planned route against the one driven ----------
+  function toLine(p, line) { // metres from a point to a [lng, lat] line
+    const kx = 111320 * Math.cos(p.lat * Math.PI / 180), ky = 110540; let low = Infinity;
+    for (let i = 0; i < line.length - 1; i++) { const ax = (line[i][0] - p.lng) * kx, ay = (line[i][1] - p.lat) * ky, dx = (line[i + 1][0] - line[i][0]) * kx, dy = (line[i + 1][1] - line[i][1]) * ky, q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / q)) : 0; low = Math.min(low, Math.hypot(ax + t * dx, ay + t * dy)); }
+    return low;
+  }
+  /* audit(o): o.planned ids in planned order, o.marks {id:{s,at,n,why,note}}, o.checks [{id,s,t,lat,lng,acc}], o.pts [[lat,lng,min]], o.biz(id), o.leg(a,b)->[sec,m], o.stay(b), o.line planned path, o.over = the round is finished */
+  function audit(o) {
+    const ids = Object.keys(o.marks).filter(o.biz).sort((a, b) => (o.marks[a].n || 0) - (o.marks[b].n || 0)), pos = new Map(o.planned.map((x, i) => [x, i + 1])), nm = i => o.biz(i).name, F = [], add = (k, id, text, at) => F.push({ k, id, text, at: at == null ? null : at });
+    const went = ids.filter(i => o.marks[i].s !== 'skipped');
+    for (const i of ids) { const m = o.marks[i]; if (m.s === 'skipped') add('skip', i, 'Skipped ' + nm(i) + (m.note ? ': ' + m.note : ''), m.at); if (o.planned.length && !pos.has(i)) add('extra', i, nm(i) + ' wasn\u2019t on the plan', m.at); }
+    if (o.over) for (const i of o.planned) if (!o.marks[i] && o.biz(i)) add('missed', i, 'Never checked off ' + nm(i));
+    // Longest run of stops that kept the planned order; the rest were taken out of turn
+    const seq = went.filter(i => pos.has(i)), best = seq.map(() => 1), from = seq.map(() => -1); for (let i = 0; i < seq.length; i++) for (let j = 0; j < i; j++) if (pos.get(seq[j]) < pos.get(seq[i]) && best[j] + 1 > best[i]) { best[i] = best[j] + 1; from[i] = j; }
+    let e = best.indexOf(Math.max(0, ...best)); const kept = new Set(); while (e >= 0 && seq.length) { kept.add(seq[e]); e = from[e]; }
+    const rank = new Map(o.planned.filter(i => went.includes(i)).map((x, i) => [x, i + 1])); seq.forEach((i, k) => { if (!kept.has(i)) add('order', i, nm(i) + ' was stop ' + rank.get(i) + ' on the plan, visited ' + (k + 1) + ordinal(k + 1), o.marks[i].at); });
+    for (const c of o.checks || []) { const b = o.biz(c.id), m = o.marks[c.id]; if (!b || !m || m.s !== c.s || c.lat == null || b.lat == null || c.s === 'skipped') continue; const d = haversine(c, b); if (d - Math.min(c.acc || 0, 400) > 350) add('away', c.id, 'Checked off ' + nm(c.id) + ' from ' + miles(d) + ' away', m.at); }
+    for (let i = 1; i < went.length; i++) { const a = went[i - 1], b = went[i], x = o.marks[a].at, y = o.marks[b].at; if (x == null || y == null || y < x) continue; const want = o.leg(o.biz(a), o.biz(b))[0] / 60 + o.stay(o.biz(b)), over = y - x - want; if (over > 20) add('gap', b, span((y - x) * 60) + ' from ' + nm(a) + ' to ' + nm(b) + ', about ' + span(over * 60) + ' longer than expected', y); }
+    if (o.line && o.line.length > 1) { let run = []; const end = () => { if (run.length > 2 && run[run.length - 1][2] - run[0][2] >= 4) { const far = Math.max(...run.map(p => p[3])), t = run[0][2], prev = went.filter(i => o.marks[i].at != null && o.marks[i].at <= t).pop(); add('off', null, 'Off the planned route for ' + span((run[run.length - 1][2] - t) * 60) + (prev ? ' after ' + nm(prev) : '') + ', up to ' + miles(far) + ' away', t); } run = []; }; for (const p of o.pts || []) { const d = toLine({ lat: p[0], lng: p[1] }, o.line); if (d > 900) run.push(p.concat(d)); else end(); } end(); }
+    return F.sort((a, b) => (a.at == null ? 9999 : a.at) - (b.at == null ? 9999 : b.at));
+  }
+  const ordinal = n => { const t = n % 100; return t > 10 && t < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'; };
+
+  // ---------- reading columns by what is in them ----------
+  function sniff(rows, map) { // rows without headings; fixes a match that put phones or addresses in the wrong place
+    const cols = Math.max(0, ...rows.map(r => r.length)), look = rows.slice(0, 60), share = (i, f) => { const v = look.map(r => String(r[i] == null ? '' : r[i]).trim()).filter(Boolean); return v.length ? v.filter(f).length / v.length : 0; };
+    const ph = [], ad = [], tx = []; for (let i = 0; i < cols; i++) { if (share(i, phoneLike) > 0.6) ph.push(i); else if (share(i, looksAddress) > 0.5) ad.push(i); else if (share(i, v => /[a-z]{3}/i.test(v) && v.length < 70 && !/^\d/.test(v)) > 0.7 && new Set(look.map(r => r[i])).size > look.length / 2) tx.push(i); }
+    const m = Object.assign({}, map), free = i => !Object.values(m).includes(i); for (const f of ['name', 'area', 'city', 'type', 'contact', 'notes']) if (m[f] != null && (ph.includes(m[f]) || (f !== 'notes' && ad.includes(m[f])))) m[f] = null;
+    if (m.phone == null || !ph.includes(m.phone)) { const i = ph.find(free); if (i != null) m.phone = i; } if (m.address == null) { const i = ad.find(free); if (i != null) m.address = i; }
+    if (m.name == null) { const i = tx.find(free); if (i != null) m.name = i; } for (const k in m) if (m[k] == null) delete m[k]; return m;
+  }
+
+  root.Engine = { CITIES, digits, phoneLike, fmtPhone, looksAddress, badName, cityOf, addrKey, nameKey, pairUp, mergeBiz, pickDay, toLine, audit, sniff, DAYS, DAY_NAMES, isoDate, fromIso, addDays, dow, holiday, clock, toMin, toHHMM, span, miles, parseHours, spansText, hoursText, hoursOn, fit, haversine, estimate, order, spot, goLink, routeLinks, parseDelimited, match, findHead, shortDate, FIELDS, guessColumns, rowsToBusinesses, looksAvoid, toCsv };
 })(typeof window === 'undefined' ? globalThis : window);

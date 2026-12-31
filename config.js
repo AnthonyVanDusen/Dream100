@@ -1,2 +1,2 @@
-// Filled in once, when team sharing is switched on. null = everything stays on this device.
+// Which shared copy this site uses. These are public settings, not passwords: who can see what is decided by the database's own rules.
 window.D100_CLOUD = null;

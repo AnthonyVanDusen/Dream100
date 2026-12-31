@@ -1,11 +1,11 @@
 /* Where everything is kept. Local by default; cloud.js can take over saving so phone, computer and teammates share one copy. */
 (function () {
   'use strict';
-  const KEY = 'dream100.v1', PREF = 'dream100.prefs', COLS = ['spaces', 'biz', 'lists', 'runs'];
+  const KEY = 'dream100.v1', PREF = 'dream100.prefs', COLS = ['spaces', 'biz', 'lists', 'runs', 'tracks'];
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const blank = () => ({ spaces: [], biz: [], lists: [], runs: [] });
+  const blank = () => ({ spaces: [], biz: [], lists: [], runs: [], tracks: [] });
   const subs = []; let timer = null;
 
   const S = {
