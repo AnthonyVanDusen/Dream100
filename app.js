@@ -259,9 +259,10 @@
   const news = () => { const seen = S.prefs.seen || {}, off = asleep(); return mine('biz').filter(b => b.check && !noGo(b) && !off.has(b.id) && (b.check.s !== 'today' || b.check.d === today()) && seen[b.id] !== chKey(b.check)).sort(byName); };
   const quiet = B => { const o = {}; for (const b of mine('biz')) if (b.check && (S.prefs.seen || {})[b.id]) o[b.id] = S.prefs.seen[b.id]; for (const b of B) if (b && b.check) o[b.id] = chKey(b.check); S.setPref('seen', o); };
   const newsBtn = () => { const n = news().length; return n ? '<button class="btn small alert" type="button" data-do="changes">' + plural(n, 'change') + '</button>' : ''; };
-  const told = new Set();
+  const told = new Set(), typingNow = () => { const a = document.activeElement; return !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button)$/.test(a.type))); };
+  document.addEventListener('focusout', () => setTimeout(tellNews, 400)); // it waits while somebody is typing
   function tellNews() {
-    if (locked() || !space() || coming() || /^#(runcheck|load)/.test(location.hash) || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) return;
+    if (locked() || !space() || coming() || /^#(runcheck|load)/.test(location.hash) || document.querySelector('dialog[open]') || typingNow()) return;
     const N = news(); if (N.some(b => !told.has(b.id + chKey(b.check)))) newsBox();
   }
   function newsBox() {
