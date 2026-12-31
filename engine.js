@@ -417,5 +417,8 @@
     if (m.name == null) { const i = tx.find(free); if (i != null) m.name = i; } for (const k in m) if (m[k] == null) delete m[k]; return m;
   }
 
-  root.Engine = { CITIES, digits, phoneLike, fmtPhone, looksAddress, badName, cityOf, addrKey, nameKey, pairUp, mergeBiz, pickDay, toLine, audit, sniff, DAYS, DAY_NAMES, isoDate, fromIso, addDays, dow, holiday, clock, toMin, toHHMM, span, miles, parseHours, spansText, hoursText, hoursOn, fit, haversine, estimate, order, spot, goLink, routeLinks, parseDelimited, match, findHead, shortDate, FIELDS, guessColumns, rowsToBusinesses, looksAvoid, toCsv };
+  // Tulsa on the west bank of the Arkansas River, from downtown's bend to Jenks. Checked against bridges and riverside addresses.
+  const RIVER = [[36.1435, -96.0045], [36.129, -95.998], [36.1175, -95.9875], [36.0895, -95.9845], [36.061, -95.984], [36.0465, -95.975], [36.0235, -95.956], [35.98, -95.92]];
+  function westTulsa(p) { if (p.lat > RIVER[0][0] || p.lat < RIVER[RIVER.length - 1][0]) return false; for (let i = 1; i < RIVER.length; i++) { const [a, x] = RIVER[i - 1], [b, y] = RIVER[i]; if (p.lat <= a && p.lat >= b) return p.lng < x + (y - x) * (a - p.lat) / (a - b); } return false; }
+  root.Engine = { westTulsa, CITIES, digits, phoneLike, fmtPhone, looksAddress, badName, cityOf, addrKey, nameKey, pairUp, mergeBiz, pickDay, toLine, audit, sniff, DAYS, DAY_NAMES, isoDate, fromIso, addDays, dow, holiday, clock, toMin, toHHMM, span, miles, parseHours, spansText, hoursText, hoursOn, fit, haversine, estimate, order, spot, goLink, routeLinks, parseDelimited, match, findHead, shortDate, FIELDS, guessColumns, rowsToBusinesses, looksAvoid, toCsv };
 })(typeof window === 'undefined' ? globalThis : window);
