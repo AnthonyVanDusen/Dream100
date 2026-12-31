@@ -36,11 +36,14 @@
   function newSpace(name) { const s = { id: S.uid(), name, start: null, stay: 10, leave: '09:00', back: true }; S.put('spaces', s, true); return s; }
   const runId = (d, w) => space().id + '_' + d + '_' + (w || who());
   const emptyRun = d => ({ id: runId(d), space: space().id, date: d, who: who(), by: S.cloud && S.cloud.user ? S.cloud.user.name : '', lists: [], added: [], removed: [], force: [], order: [], sort: 'drive', marks: {}, leave: null, back: null, from: null, plan: '', cities: [], moods: [], skip: [], picks: null, pickKey: '', max: null, began: null, ended: null, planned: [], all: null });
-  // A day nobody has touched shows everyone. It is worked out here and only saved once somebody changes it.
-  const drafts = new Map(), narrowed = r => !!(r.cities.length || r.moods.length || r.lists.length), everyone = r => !!r.all && !narrowed(r);
-  const run = d => { const e = emptyRun(d || ui.date), s = S.get('runs', e.id), r = Object.assign(e, s || drafts.get(e.id)); if (r.all == null) r.all = !r.added.length && !Object.keys(r.marks).length && r.date >= today(); return r; };
-  const keep = (r, quiet) => { if (S.get('runs', r.id) || !everyone(r)) return S.put('runs', r, quiet); drafts.set(r.id, r); if (!quiet) S.emit(); };
-  const edit = fn => { const r = structuredClone(run()); fn(r); S.put('runs', r); };
+  /* A day nobody has touched shows everyone. The order and picks are worked out on each device, but only the page where somebody
+     last changed the route saves them. If every open device saved its own result, two of them would overwrite each other forever. */
+  const DEV = S.uid(), drafts = new Map(), sigs = new WeakMap(), sig = o => { if (!sigs.has(o)) sigs.set(o, JSON.stringify(o)); return sigs.get(o); };
+  const narrowed = r => !!(r.cities.length || r.moods.length || r.lists.length), everyone = r => !!r.all && !narrowed(r);
+  const run = d => { const e = emptyRun(d || ui.date), s = S.get('runs', e.id), w = drafts.get(e.id), r = Object.assign(e, w && w.base === (s ? sig(s) : '') ? w.r : s); if (r.all == null) r.all = !r.added.length && !Object.keys(r.marks).length && r.date >= today(); return r; };
+  const save = (r, quiet) => S.put('runs', Object.assign(r, { dev: DEV }), quiet);
+  const keep = (r, quiet) => { const s = S.get('runs', r.id); if (s && s.dev === DEV) { if (JSON.stringify(s) !== JSON.stringify(r)) S.put('runs', r, quiet); else if (!quiet) paint(); return; } drafts.set(r.id, { base: s ? sig(s) : '', r }); if (!quiet) S.emit(); };
+  const edit = fn => { const r = structuredClone(run()); fn(r); save(r); };
   const change = (label, fn) => { const undo = S.act(fn); toast(label, [['Undo', undo]]); };
   const today = () => E.isoDate(new Date()), nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
   const lastVisit = id => { let t = ''; for (const r of mine('runs')) if (r.marks[id] && r.marks[id].s === 'completed' && r.date > t) t = r.date; for (const x of (biz(id) || {}).log || []) if (x.d > t) t = x.d; return t; };
@@ -348,7 +351,7 @@
   async function addPlace(round) {
     const p = ui.place; if (!p || p.mine) return; if (p.wait) { toast('Getting the address\u2026'); await p.wait; }
     const b = { id: S.uid(), space: space().id, name: p.name || p.address || 'New business', type: p.type || '', address: p.address || '', phone: p.phone || '', website: p.website || '', contact: '', notes: '', aka: '', log: [], treats: 1, refers: false, special: null, hours: p.hours || null, hoursSource: p.hours ? 'from OpenStreetMap, confirm before relying on it' : '', hoursChecked: p.hours ? p.checked || '' : '', avoid: false, avoidWhy: '', stay: '', mood: 'new', lat: p.lat, lng: p.lng, geo: 'ok' };
-    const undo = S.act(() => { S.put('biz', b, true); if (round) { const n = structuredClone(run()); n.added.push(b.id); if (E.hoursOn(b, n.date).state === 'closed') n.force.push(b.id); S.put('runs', n, true); } }); ui.place = { mine: b.id }; paintMapUi();
+    const undo = S.act(() => { S.put('biz', b, true); if (round) { const n = structuredClone(run()); n.added.push(b.id); if (E.hoursOn(b, n.date).state === 'closed') n.force.push(b.id); save(n, true); } }); ui.place = { mine: b.id }; paintMapUi();
     toast(b.name + (round ? ' added and on this route' : ' added to Businesses'), [['Edit', () => openBiz(b.id)], ['Undo', () => { ui.place = null; undo(); }]]);
   }
 
@@ -522,7 +525,7 @@
           const kept = id && biz(id); if (kept) { n.pics = kept.pics || n.pics; } if (old && old.check && old.address !== n.address) n.check = null;
           if (h.moved && old && old.address !== n.address && old.lat === n.lat && old.lng === n.lng) { n.lat = n.lng = null; n.geo = ''; } // new address, old pin: look it up again
           const addTo = preset && preset.addTo; close();
-          S.act(() => { S.put('biz', n, true); if (addTo) { const r = structuredClone(run()); r.added.push(n.id); S.put('runs', r, true); } });
+          S.act(() => { S.put('biz', n, true); if (addTo) { const r = structuredClone(run()); r.added.push(n.id); save(r, true); } });
           toast(old ? 'Saved' : name + ' added'); Geo.run(); plan();
         };
         if (!old) q('#f-name').focus();
@@ -547,7 +550,7 @@
         $q('[data-hint]').textContent = perm ? 'It will always be included when the route covers its city.' : 'It comes off again after this day.';
         const c = mine('biz').filter(b => !inRound.has(b.id) && (!q || E.match(q, b, onLists(b)))).sort((a, b) => (q ? E.match(q, b, '') - E.match(q, a, '') : 0) || (noGo(a) ? 1 : 0) - (noGo(b) ? 1 : 0) || (cost.get(a.id) ?? 1e9) - (cost.get(b.id) ?? 1e9) || byName(a, b)).slice(0, 60);
         $q('[data-rows]').innerHTML = c.map(b => { const h = E.hoursOn(b, r.date); return '<button type="button" class="biz' + (noGo(b) ? ' avoid' : '') + '" data-pick="' + esc(b.id) + '"' + (noGo(b) ? ' disabled' : '') + '><span><strong>' + esc(b.name) + '</strong><br><span class="muted">' + esc(b.address) + '</span><span class="tags">' + moodTag(b) + (noGo(b) ? '' : h.state === 'closed' ? '<span class="tag no">' + esc(h.why) + '</span>' : h.state === 'unknown' ? '<span class="tag unk">Hours: Unknown</span>' : '') + '</span></span><span class="muted">' + (noGo(b) || cost.get(b.id) == null ? '' : 'about +' + Math.max(1, Math.round(cost.get(b.id) / 60)) + ' min') + '</span></button>'; }).join('') || '<div class="empty"><p>' + (q ? 'No match. Add it as a new business.' : 'Every business is already on this route.') + '</p></div>';
-        qa('[data-pick]').forEach(x => x.onclick = () => { const b = biz(x.dataset.pick), closed = E.hoursOn(b, r.date).state === 'closed'; close(); change(b.name + (perm ? ' will be included every time' : ' added to this route'), () => { if (perm) S.put('biz', Object.assign({}, b, { always: true }), true); const n = structuredClone(run()); n.removed = n.removed.filter(i => i !== b.id); if (!n.added.includes(b.id)) n.added.push(b.id); if (closed && !n.force.includes(b.id)) n.force.push(b.id); S.put('runs', n, true); }); });
+        qa('[data-pick]').forEach(x => x.onclick = () => { const b = biz(x.dataset.pick), closed = E.hoursOn(b, r.date).state === 'closed'; close(); change(b.name + (perm ? ' will be included every time' : ' added to this route'), () => { if (perm) S.put('biz', Object.assign({}, b, { always: true }), true); const n = structuredClone(run()); n.removed = n.removed.filter(i => i !== b.id); if (!n.added.includes(b.id)) n.added.push(b.id); if (closed && !n.force.includes(b.id)) n.force.push(b.id); save(n, true); }); });
       }; rows();
       $q('#f-q').oninput = e => { q = e.target.value.trim().toLowerCase(); rows(); };
       qa('[data-p]').forEach(x => x.onclick = () => { perm = x.dataset.p === '1'; qa('[data-p]').forEach(y => y.setAttribute('aria-pressed', y === x)); rows(); });
@@ -562,11 +565,11 @@
     if (i < 0) return openBiz(id);
     dialog(b.name, info + '<h3>This route</h3><div class="row"><button class="btn grow" type="button" data-mv="-1"' + (i ? '' : ' disabled') + '>Move earlier</button><button class="btn grow" type="button" data-mv="1"' + (i < m.stops.length - 1 ? '' : ' disabled') + '>Move later</button></div>'
       + '<button class="btn" type="button" data-t="once">Take off this route only</button><button class="btn" type="button" data-t="always">' + (b.always ? 'Stop including it every time' : 'Always include in ' + esc(cityOf(b)) + ' routes') + '</button><button class="btn bad" type="button" data-t="avoid">' + I('ban') + 'Take off for good</button>', '', ({ qa, close }) => {
-        qa('[data-mv]').forEach(x => x.onclick = () => { close(); const o = m.stops.map(s => s.id), j = i + +x.dataset.mv; [o[i], o[j]] = [o[j], o[i]]; const go = m.s.go; change('Moved', () => { const n = structuredClone(run()); n.order = o; n.sort = 'manual'; n.plan = planKey(n, go); S.put('runs', n, true); }); });
+        qa('[data-mv]').forEach(x => x.onclick = () => { close(); const o = m.stops.map(s => s.id), j = i + +x.dataset.mv; [o[i], o[j]] = [o[j], o[i]]; const go = m.s.go; change('Moved', () => { const n = structuredClone(run()); n.order = o; n.sort = 'manual'; n.plan = planKey(n, go); save(n, true); }); });
         qa('[data-t]').forEach(x => x.onclick = () => {
           const t = x.dataset.t; close(); if (t === 'open') return openBiz(id); if (t === 'avoid') return moveTo(id, 'no');
           if (t === 'always') return change(b.name + (b.always ? ' is picked like the others again' : ' will be included every time'), () => S.put('biz', Object.assign({}, b, { always: !b.always }), true));
-          change(b.name + ' taken off this route', () => { const n = structuredClone(run()); if (m.s.from[id]) n.removed.push(id); n.added = n.added.filter(y => y !== id); delete n.marks[id]; S.put('runs', n, true); });
+          change(b.name + ' taken off this route', () => { const n = structuredClone(run()); if (m.s.from[id]) n.removed.push(id); n.added = n.added.filter(y => y !== id); delete n.marks[id]; save(n, true); });
         });
       });
   }
@@ -586,7 +589,7 @@
     // a stop checked out of turn moves up behind the other checked ones, so the rest still reads top to bottom
     const o = model().stops.map(x => x.id), done = marksInOrder(n).filter(x => o.includes(x)); n.order = done.concat(o.filter(x => !n.marks[x]));
     if (o.join() === n.order.join() || n.sort === 'manual') n.plan = planKey(n, sort(n).go); else n.plan = '';
-    S.put('runs', n);
+    save(n);
     if (ui.date === today()) Track.check(id, on ? s : null);
     if (on && s === 'closed') closedBox(id);
   }
@@ -600,7 +603,7 @@
       d._submit = () => {
         const note = q('#f-closed').value.trim(); close();
         change(why ? 'Saved: ' + why.toLowerCase() : 'Saved', () => {
-          const n = structuredClone(run()); if (n.marks[id]) Object.assign(n.marks[id], { why, note }); S.put('runs', n, true); const x = biz(id);
+          const n = structuredClone(run()); if (n.marks[id]) Object.assign(n.marks[id], { why, note }); save(n, true); const x = biz(id);
           if (why === 'Closed this day every week') { const hrs = Object.assign(Object.fromEntries(E.DAYS.map(y => [y, null])), x.hours || {}); hrs[E.DAYS[E.dow(ui.date)]] = []; S.put('biz', Object.assign({}, x, { hours: hrs, hoursSource: x.hoursSource || 'entered by you' }), true); }
           if (why === 'Closed for good') S.put('biz', Object.assign({}, x, { avoid: true, avoidWhy: 'Closed for good, seen ' + longDate(ui.date) + (note ? '. ' + note : '') }), true);
         });
@@ -628,7 +631,7 @@
           if (typed && st.lat == null) { toast('Finding that address\u2026'); try { const g = await Find.address(typed); if (g) { st.lat = g.lat; st.lng = g.lng; } } catch (e) {} if (st.lat == null) return toast('Couldn\u2019t find that address. Press Find or tap the map.'); }
           const start = st.lat == null ? null : { label: q('#f-label').value.trim(), address: typed, lat: st.lat, lng: st.lng }, leave = q('#f-leave').value || '09:00', back = q('#f-back').checked, always = cur || q('#f-always').checked; let id = null;
           if (always) { const n = Object.assign({}, cur ? s : space(), { start, leave, back }); if (cur) { n.name = q('#f-sname').value.trim() || s.name || 'Location'; n.stay = Math.max(1, +q('#f-mins').value || 10); } S.put('spaces', n, true); id = n.id; }
-          if (cur) S.setPref('space', id); else { const n = structuredClone(run()); Object.assign(n, always ? { from: null, leave: null, back: null } : { from: start, leave, back }); S.put('runs', n, true); }
+          if (cur) S.setPref('space', id); else { const n = structuredClone(run()); Object.assign(n, always ? { from: null, leave: null, back: null } : { from: start, leave, back }); save(n, true); }
           close(); S.emit();
         };
       });
@@ -758,7 +761,7 @@
   }
   function oneOff(id) {
     const b = biz(id), closed = E.hoursOn(b, ui.date).state === 'closed'; ui.tab = 'day'; ui.sel = id;
-    change(b.name + ' added to ' + (ui.date === today() ? 'today' : E.shortDate(ui.date)) + (closed ? '. It\u2019s closed that day' : ''), () => { const n = structuredClone(run()); n.removed = n.removed.filter(i => i !== id); if (!n.added.includes(id)) n.added.push(id); if (closed) n.force.push(id); S.put('runs', n, true); });
+    change(b.name + ' added to ' + (ui.date === today() ? 'today' : E.shortDate(ui.date)) + (closed ? '. It\u2019s closed that day' : ''), () => { const n = structuredClone(run()); n.removed = n.removed.filter(i => i !== id); if (!n.added.includes(id)) n.added.push(id); if (closed) n.force.push(id); save(n, true); });
   }
 
   const DO = {
@@ -793,7 +796,7 @@
   document.addEventListener('change', e => {
     const t = e.target; if (t.closest('dialog')) return;
     if (t.dataset.mark) mark(t.dataset.id, t.dataset.mark, t.checked);
-    else if (t.dataset.note) { const n = structuredClone(run()), k = n.marks[t.dataset.note]; if (k) { k.note = t.value.trim(); S.put('runs', n); } }
+    else if (t.dataset.note) { const n = structuredClone(run()), k = n.marks[t.dataset.note]; if (k) { k.note = t.value.trim(); save(n); } }
     else if (t.id === 'date' && t.value) { ui.date = t.value; ui.sel = null; paint(); plan(); }
     else if (t.id === 'who') edit(r => { const hand = t.value === 'hand'; r.moods = t.value && !hand ? [t.value] : []; r.all = !hand; if (hand) { r.cities = []; r.lists = []; } r.skip = []; Object.assign(r, pick(r, true) || {}); });
     else if (t.id === 'max') { S.put('spaces', Object.assign({}, space(), { max: +t.value }), true); edit(r => { r.max = +t.value; r.skip = []; Object.assign(r, pick(r, true) || {}); }); }
@@ -808,6 +811,12 @@
   // A phone left open overnight should wake up on the new day
   let seenDay = today(); document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== seenDay) { if (ui.date === seenDay) ui.date = today(); seenDay = today(); paint(); plan(); } });
 
+  // A page left open picks up a new version when it is looked at again, unless something is being typed or a window is open
+  let looked = Date.now(); const stamp = t => (String(t).match(/app\.js\?v=(\w+)/) || [])[1];
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || DEMO || !/^https/.test(location.protocol) || Date.now() - looked < 6e5) return; looked = Date.now();
+    try { const now = stamp(await (await fetch('index.html', { cache: 'no-store' })).text()), here = stamp(document.documentElement.innerHTML); if (now && here && now !== here && !document.querySelector('dialog[open]') && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) location.reload(); } catch (e) {}
+  });
   S.on(() => { paint(); plan(); });
   window.App = { ui, plan, Geo, toast, model, run, nearList, map: () => map };
   if (window.D100_BOOT) window.D100_BOOT(S, ui);
