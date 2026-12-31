@@ -224,14 +224,15 @@
   let pathFor = '', pathT = null;
   function paintMap(m) {
     const s = space();
-    if (!map) map = new RouteMap($('mapbox'), { center: s.start ? [s.start.lng, s.start.lat] : undefined, mode: S.prefs.air ? 'air' : 'map', onReady: () => { paintMapUi(); nearby(); }, onMove: () => paintMapUi(), onPlace: showPlace, onPin: id => { if (!id) return; if (ui.big) return showPlace({ mine: id }); ui.sel = id; paintDay(); const el = $('stop-' + id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); else showPlace({ mine: id }); } });
+    if (!map) map = new RouteMap($('mapbox'), { center: s.start ? [s.start.lng, s.start.lat] : undefined, mode: S.prefs.air ? 'air' : 'map', onReady: () => paintDay(), onMove: () => paintMapUi(), onPlace: showPlace, onPin: id => { if (!id) return; if (ui.big) return showPlace({ mine: id }); ui.sel = id; paintDay(); const el = $('stop-' + id); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); else showPlace({ mine: id }); } });
     const { r } = m, start = startOf(r), pins = [], done = marksInOrder(r).filter(id => biz(id) && hasPin(biz(id))), at = done.length ? biz(done[done.length - 1]) : start, ahead = m.stops.filter(b => !r.marks[b.id]), home = backOf(r) && start && m.stops.length && r.ended == null;
     if (start) pins.push({ id: '', lat: start.lat, lng: start.lng, label: 'S', kind: 'start', title: 'Start: ' + (start.label || start.address), gone: done.length > 0 && !home });
     m.stops.forEach((b, i) => { const k = r.marks[b.id]; pins.push({ id: b.id, lat: b.lat, lng: b.lng, label: k ? k.s === 'completed' ? '\u2713' : '\u2013' : String(i + 1), kind: (k ? (k.s === 'completed' ? 'done' : 'skip') + ' past' : b === m.next && ui.date === today() ? 'next' : '') + (ui.sel === b.id ? ' sel' : ''), title: (i + 1) + '. ' + b.name + (k ? ', ' + k.s : ''), gone: !!k }); });
     // The road already driven drops off: the line runs from the last stop checked off through what is left
     const pts = ahead.length || (done.length && home) ? (at ? [at] : []).concat(ahead, home ? [start] : []) : [], straight = pts.map(p => [p.lng, p.lat]), have = pts.length > 1 ? Drive.pathNow(pts) : null, onMap = new Set(m.stops.map(b => b.id));
     const dots = mine('biz').filter(b => hasPin(b) && !onMap.has(b.id)).map(b => ({ id: b.id, name: b.name, lat: b.lat, lng: b.lng, mood: noGo(b) ? 'no' : moodOf(b) }));
-    map.set({ pins, path: have || straight, mine: dots, near: nearList() }); paintMapUi();
+    map.set({ pins, path: have || straight, mine: dots, near: nearList(), stops: ahead.map(b => ({ id: b.id, name: b.name, lat: b.lat, lng: b.lng })) }); paintMapUi();
+    if (map.ready && !ui.looked && mine('biz').some(hasPin)) { ui.looked = true; nearby(); }
     const key = straight.join('|');
     if (!have && pts.length > 1 && !ui.busy && key !== pathFor) { pathFor = key; clearTimeout(pathT); pathT = setTimeout(() => Drive.path(pts, () => key !== pathFor || ui.busy).then(c => { if (!c && key === pathFor) pathFor = ''; if (c && key === pathFor && ui.tab === 'day') paintDay(); }), 500); }
   }

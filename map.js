@@ -30,7 +30,9 @@
         const L = m.getStyle().layers, text = !!m.getStyle().glyphs, firstName = (L.find(l => l.type === 'symbol') || {}).id, fc = { type: 'FeatureCollection', features: [] };
         // Shops and offices by name, sooner and larger than the stock map shows them
         this.poi = L.filter(l => l['source-layer'] === 'poi' && l.type === 'symbol').map(l => l.id);
-        this.poi.forEach((id, i) => { try { if (/transit/.test(id)) return; m.setLayerZoomRange(id, i ? 14.4 : 14, 24); m.setLayoutProperty(id, 'text-size', 13); m.setPaintProperty(id, 'text-halo-width', 1.6); m.setPaintProperty(id, 'text-halo-color', '#fff'); } catch (e) {} });
+        const clutter = ['!', ['in', ['get', 'class'], ['literal', ['parking', 'bicycle_parking', 'bus', 'motorcycle_parking', 'charging_station', 'toilets', 'waste_basket', 'recycling', 'gate', 'lift_gate', 'bollard', 'picnic_site', 'swimming_pool', 'pitch', 'shelter', 'telephone', 'post_box', 'atm']]]];
+        this.poi.forEach(id => { try { const f = m.getFilter(id); m.setFilter(id, f ? ['all', f, clutter] : clutter); if (/transit/.test(id)) return; m.setLayerZoomRange(id, 14, 24); m.setLayoutProperty(id, 'text-size', 13); m.setLayoutProperty(id, 'text-font', ['Noto Sans Regular']); m.setPaintProperty(id, 'text-color', '#3c4048'); m.setPaintProperty(id, 'text-halo-width', 1.6); m.setPaintProperty(id, 'text-halo-color', '#fff'); } catch (e) {} });
+        this.streets = L.filter(l => l['source-layer'] === 'transportation_name' && l.type === 'symbol' && !/shield/.test(l.id)).map(l => [l.id, (l.paint || {})['text-color'], (l.paint || {})['text-halo-color'], (l.paint || {})['text-halo-width']]);
         this.flat = L.filter(l => l.type !== 'symbol' && l.type !== 'background').map(l => l.id);
         m.addSource('aerial', { type: 'raster', tiles: [AERIAL], tileSize: 256, maxzoom: 16, attribution: 'Aerial photos: USGS' });
         m.addLayer({ id: 'aerial', type: 'raster', source: 'aerial', layout: { visibility: 'none' } }, firstName);
@@ -44,11 +46,12 @@
           m.addSource(id, { type: 'geojson', data: fc }); m.addLayer({ id, type: 'circle', source: id, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 4, 13, 7, 16, 10], 'circle-color': fill, 'circle-stroke-color': ring, 'circle-stroke-width': 2.2 } });
           if (text) m.addLayer({ id: id + '-name', type: 'symbol', source: id, minzoom: id === 'near' ? 11.5 : 10.8, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 16, 15], 'text-anchor': 'top', 'text-offset': [0, 0.75], 'text-max-width': 9, 'text-optional': true }, paint: { 'text-color': id === 'near' ? '#223b90' : '#121212', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } });
         }
+        m.addSource('stops', { type: 'geojson', data: fc }); if (text) m.addLayer({ id: 'stops', type: 'symbol', source: 'stops', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 1.5], 'text-max-width': 9 }, paint: { 'text-color': '#121212', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
         this.ready = true; this.setMode(this.mode); this.paint(); if (this.opt.onReady) this.opt.onReady();
       });
       if (this.opt.onPlace) {
-        const at = e => { const have = ['mine', 'mine-name', 'near', 'near-name'].concat(this.poi || []).filter(id => m.getLayer(id)), p = e.point, g = 9; return this.ready ? m.queryRenderedFeatures([[p.x - g, p.y - g], [p.x + g, p.y + g]], { layers: have }).sort((a, b) => have.indexOf(a.layer.id) - have.indexOf(b.layer.id))[0] : null; };
-        m.on('click', e => { const f = at(e); if (!f) return this.opt.onPlace(null); const c = f.geometry.type === 'Point' ? f.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat], P = f.properties; this.opt.onPlace(/^mine/.test(f.layer.id) ? { mine: P.id } : /^near/.test(f.layer.id) ? { near: P.id } : { name: P['name:en'] || P.name_en || P.name || '', kind: String(P.subclass || P.class || '').replace(/_/g, ' '), lat: c[1], lng: c[0] }); });
+        const at = e => { const have = ['mine', 'mine-name', 'stops', 'near', 'near-name'].concat(this.poi || []).filter(id => m.getLayer(id)), p = e.point, g = 9; return this.ready ? m.queryRenderedFeatures([[p.x - g, p.y - g], [p.x + g, p.y + g]], { layers: have }).sort((a, b) => have.indexOf(a.layer.id) - have.indexOf(b.layer.id))[0] : null; };
+        m.on('click', e => { const f = at(e); if (!f) return this.opt.onPlace(null); const c = f.geometry.type === 'Point' ? f.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat], P = f.properties; this.opt.onPlace(/^(mine|stops)/.test(f.layer.id) ? { mine: P.id } : /^near/.test(f.layer.id) ? { near: P.id } : { name: P['name:en'] || P.name_en || P.name || '', kind: String(P.subclass || P.class || '').replace(/_/g, ' '), lat: c[1], lng: c[0] }); });
         m.on('mousemove', e => { m.getCanvas().style.cursor = at(e) ? 'pointer' : ''; }); m.on('moveend', () => this.opt.onMove && this.opt.onMove());
       }
       if (this.opt.onPick) m.on('click', e => this.opt.onPick(e.lngLat.lat, e.lngLat.lng));
@@ -60,7 +63,7 @@
     }
     set(v) { this.view = v; this.paint(); }
     // Street map or aerial photo, street names on both
-    setMode(k) { this.mode = k; const m = this.live; if (!m || !this.ready) return; const air = k === 'air'; m.setLayoutProperty('aerial', 'visibility', air ? 'visible' : 'none'); for (const id of this.flat) try { m.setLayoutProperty(id, 'visibility', air ? 'none' : 'visible'); } catch (e) {} }
+    setMode(k) { this.mode = k; const m = this.live; if (!m || !this.ready) return; const air = k === 'air'; m.setLayoutProperty('aerial', 'visibility', air ? 'visible' : 'none'); for (const id of this.flat) try { m.setLayoutProperty(id, 'visibility', air ? 'none' : 'visible'); } catch (e) {} for (const [id, c, h, w] of this.streets || []) try { m.setPaintProperty(id, 'text-color', air ? '#fff' : c); m.setPaintProperty(id, 'text-halo-color', air ? '#1c1e21' : h); m.setPaintProperty(id, 'text-halo-width', air ? 1.8 : w); } catch (e) {} }
     area() { if (!this.live) return null; const b = this.live.getBounds(); return { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast(), z: this.live.getZoom() }; }
     dots(id, list) { const s = this.ready && this.live.getSource(id); if (s) s.setData({ type: 'FeatureCollection', features: list.map(o => ({ type: 'Feature', properties: { id: o.id, name: o.name, mood: o.mood || '' }, geometry: { type: 'Point', coordinates: [o.lng, o.lat] } })) }); }
     paint() {
@@ -72,7 +75,7 @@
           return mk;
         });
         const draw = (id, l) => this.live.getSource(id).setData({ type: 'FeatureCollection', features: l && l.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l } }] : [] });
-        if (this.ready) { draw('road', line); draw('plan', v.plan); this.dots('mine', v.mine || []); this.dots('near', v.near || []); }
+        if (this.ready) { draw('road', line); draw('plan', v.plan); this.dots('mine', v.mine || []); this.dots('near', v.near || []); this.dots('stops', v.stops || []); }
       }
       const key = v.pins.filter(p => !p.gone).map(p => p.lat.toFixed(4) + p.lng.toFixed(4)).sort().join() || 'all' + (v.mine || []).length;
       if (key !== this.fitKey) { this.fitKey = key; this.fit(); } else if (this.plain) this.drawPlain();
