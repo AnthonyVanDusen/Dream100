@@ -16,13 +16,15 @@
         if (!window.firebase) for (const f of ['app', 'auth', 'firestore']) await add('vendor/firebase/firebase-' + f + '-compat.js');
         firebase.initializeApp(cfg); auth = firebase.auth(); db = firebase.firestore();
         await db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
-        auth.onAuthStateChanged(u => !u ? Cloud.shut() : u.emailVerified ? Cloud.open(u) : (Cloud.state = 'verify', S.emit()));
+        const dom = cfg.domain; auth.onAuthStateChanged(u => !u ? Cloud.shut() : dom && !String(u.email).toLowerCase().endsWith('@' + dom) ? Cloud.refuse(u) : u.emailVerified ? Cloud.open(u) : (Cloud.state = 'verify', S.emit()));
       } catch (e) { Cloud.state = 'offline'; Cloud.shut(); }
     },
     idle: { user: null, panel: () => Cloud.panel(), act: (a, h) => Cloud.act(a, h), write() { S.cloud = null; S.saveLocal(); S.cloud = Cloud.idle; }, remove() { Cloud.idle.write(); } },
-    shut() { stop.forEach(f => f()); stop = []; if (Cloud.user) { Cloud.user = null; S.data = S.localCopy(); } Cloud.ready = false; if (Cloud.state !== 'offline') Cloud.state = 'out'; S.cloud = Cloud.idle; S.emit(); },
+    // An account from outside the company is turned away and forgotten; the database refuses it as well
+    refuse(u) { Cloud.bad = u.email; Promise.resolve(u.delete ? u.delete() : 0).catch(() => {}).then(() => auth.signOut()).catch(() => {}).then(() => { Cloud.state = 'wrong'; S.emit(); }); },
+    shut() { stop.forEach(f => f()); stop = []; if (Cloud.user) { Cloud.user = null; S.data = S.localCopy(); } Cloud.ready = false; if (Cloud.state !== 'offline') Cloud.state = Cloud.bad ? 'wrong' : 'out'; S.cloud = Cloud.idle; S.emit(); },
     open(u) {
-      Cloud.user = { uid: u.uid, name: u.displayName || u.email, email: String(u.email).toLowerCase() }; Cloud.state = 'in';
+      Cloud.user = { uid: u.uid, name: u.displayName || u.email, email: String(u.email).toLowerCase() }; Cloud.state = 'in'; Cloud.bad = '';
       const live = new Map(); S.data = { spaces: [], biz: [], lists: [], runs: [], tracks: [] }; S.cloud = Cloud;
       const fail = e => { Cloud.state = e && e.code === 'permission-denied' ? 'denied' : 'offline'; S.emit(); };
       stop.push(db.collection('spaces').where('emails', 'array-contains', Cloud.user.email).onSnapshot(q => {
@@ -42,6 +44,7 @@
     },
     // Businesses still only on this device, from before signing in
     waiting: () => S.localCopy().biz.filter(b => b.space !== 'sample').length,
+    google() { const p = new firebase.auth.GoogleAuthProvider(), d = window.D100_CLOUD.domain; if (p.setCustomParameters) p.setCustomParameters(Object.assign({ prompt: 'select_account' }, d && { hd: d })); return p; },
     ref: (col, o) => col === 'spaces' ? db.collection('spaces').doc(o.id) : db.collection('spaces').doc(o.space).collection(col).doc(o.id),
     write(col, o) {
       if (col === 'spaces' && !o.emails) { o.emails = [Cloud.user.email]; o.owners = [Cloud.user.email]; }
@@ -56,11 +59,11 @@
       return '<p>Signed in as ' + esc(Cloud.user.email) + '.' + (Cloud.state === 'offline' ? ' Offline: changes will sync later.' : Cloud.state === 'denied' ? ' This account isn\u2019t allowed in yet.' : '') + '</p>' + (loc ? '<p>' + (loc === 1 ? '1 business is' : loc + ' businesses are') + ' saved only on this device.</p>' + b('up', 'Move them to the shared copy', 'go') : '') + '<h3>Who can see ' + esc(s.name || 'this location') + '</h3><ul class="plainlist team">' + (s.emails || []).map(e => '<li><span class="grow">' + esc(e) + ((s.owners || []).includes(e) ? ' <span class="tag">Manager</span>' : '') + '</span>' + (own && e !== Cloud.user.email ? '<button class="text" type="button" data-cloud="role:' + esc(e) + '">' + ((s.owners || []).includes(e) ? 'Make worker' : 'Make manager') + '</button><button class="text bad" type="button" data-cloud="rm:' + esc(e) + '">Remove</button>' : '') + '</li>').join('') + '</ul><div class="row">' + (own ? b('add', 'Add teammate') : '') + b('out', 'Sign out') + '</div>';
     },
     act(a, h) {
-      if (a === 'in') auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => h.toast(e.code === 'auth/popup-blocked' ? 'Allow pop-ups for this site, then try again.' : 'Sign-in didn\u2019t finish. Try again.'));
+      if (a === 'in') auth.signInWithPopup(Cloud.google()).catch(e => h.toast(e.code === 'auth/popup-blocked' ? 'Allow pop-ups for this site, then try again.' : 'Sign-in didn\u2019t finish. Try again.'));
       else if (a === 'mail') Cloud.mail(h);
       else if (a === 'verified') auth.currentUser.reload().then(() => auth.currentUser.getIdToken(true)).then(() => auth.currentUser.emailVerified ? Cloud.open(auth.currentUser) : h.toast('That email isn\u2019t confirmed yet. Tap the link in it first.')).catch(() => h.toast('No connection. Try again.'));
       else if (a === 'out') Cloud.leave(h);
-      else if (a === 'add') h.dialog('Add teammate', '<label class="fld">Their Google email<input id="f-em" type="email" autocomplete="off"></label><p>They\u2019ll see and edit everything in ' + h.esc(h.space().name) + ' once they sign in with that address. Workers don\u2019t see the routes people drove.</p><label class="check"><input type="checkbox" id="f-boss">Manager: also sees routes and can add people</label>', '<button class="btn main" type="submit">Add</button>', ({ q, d, close }) => { q('#f-em').focus(); d._submit = () => { const e = q('#f-em').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) return h.toast('Type a full email address'); const s = h.space(), boss = q('#f-boss').checked; close(); S.put('spaces', Object.assign({}, s, { emails: [...new Set(s.emails.concat(e))], owners: [...new Set(s.owners.concat(boss ? e : []))] })); h.toast(e + ' can now sign in'); }; });
+      else if (a === 'add') h.dialog('Add teammate', '<label class="fld">Their work email<input id="f-em" type="email" autocomplete="off" placeholder="name@' + h.esc(window.D100_CLOUD.domain || 'company.com') + '"></label><p>They\u2019ll see and edit everything in ' + h.esc(h.space().name) + ' once they sign in with that address. Workers don\u2019t see the routes people drove.</p><label class="check"><input type="checkbox" id="f-boss">Manager: also sees routes and can add people</label>', '<button class="btn main" type="submit">Add</button>', ({ q, d, close }) => { q('#f-em').focus(); d._submit = () => { const e = q('#f-em').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) return h.toast('Type a full email address'); const dom = window.D100_CLOUD.domain; if (dom && !e.endsWith('@' + dom)) return h.toast('Only @' + dom + ' emails can be added'); const s = h.space(), boss = q('#f-boss').checked; close(); S.put('spaces', Object.assign({}, s, { emails: [...new Set(s.emails.concat(e))], owners: [...new Set(s.owners.concat(boss ? e : []))] })); h.toast(e + ' can now sign in'); }; });
       else if (a.startsWith('role:')) { const s = h.space(), e = a.slice(5), was = s.owners.includes(e); S.put('spaces', Object.assign({}, s, { owners: was ? s.owners.filter(x => x !== e) : s.owners.concat(e) })); h.toast(e + (was ? ' is now a worker' : ' is now a manager')); }
       else if (a.startsWith('rm:')) { const s = h.space(), e = a.slice(3); h.confirmBox('Remove ' + e + '?', 'They lose access to ' + s.name + ' right away.', 'Remove', () => S.put('spaces', Object.assign({}, s, { emails: s.emails.filter(x => x !== e), owners: s.owners.filter(x => x !== e) }))); }
       else if (a === 'up') Cloud.up(h);
@@ -91,7 +94,7 @@
   // Signing out waits for unsent changes, then wipes the copy kept on this device
   Cloud.leave = async h => {
     if (Cloud.user && db.waitForPendingWrites && await Promise.race([db.waitForPendingWrites().then(() => false), new Promise(r => setTimeout(() => r(true), 4000))])) return h.toast('Some changes haven\u2019t synced yet. Get a connection, then sign out.');
-    await auth.signOut(); if (db.terminate) { await db.terminate().then(() => db.clearPersistence()).catch(() => {}); location.reload(); }
+    await auth.signOut(); try { localStorage.removeItem('dream100.moved'); } catch (e) {} if (db.terminate) { await db.terminate().then(() => db.clearPersistence()).catch(() => {}); location.reload(); }
   };
   window.Cloud = Cloud; Cloud.pack = pack; Cloud.unpack = unpack;
 })();

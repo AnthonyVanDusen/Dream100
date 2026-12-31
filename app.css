@@ -170,6 +170,10 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba
  .board{grid-template-columns:repeat(25,minmax(0,1fr));gap:4px}
  .toast{bottom:28px}
 }
+/* sign-in comes before everything */
+#gate{display:none}.locked #gate{display:grid;place-items:center;min-height:100dvh;padding:24px 16px;background:var(--y)}.locked .top,.locked main,.locked #banner{display:none!important}
+.gatebox{display:grid;gap:16px;justify-items:start;width:min(100%,420px);padding:28px 24px;background:var(--paper);border-radius:16px}.gatebox .brand{font-size:30px}.gatebox .brand::after{content:none}.gatebox h1{font-size:25px}.gatebox>.btn{width:100%;min-height:52px}.gatebox details{width:100%}.gatebox summary{cursor:pointer;min-height:44px;padding:10px 0;color:var(--soft)}.gatebox details .btn{margin:10px 8px 0 0}
+.why .row{gap:0 18px}.tray .text.name{display:block;min-height:0;padding:0;color:var(--ink)}
 .team li{flex-wrap:wrap}.team .grow{flex:1 1 230px;min-width:0;overflow-wrap:anywhere}
 @media(min-width:900px) and (max-width:1140px){.tabs{gap:2px;flex:none}.tabs svg{display:none}.tabs button{padding:0 11px;flex:none}.top{gap:14px}}
 @media(min-width:900px){.maptools .bigger{display:inline-flex}.placecard{inset-inline:14px auto;width:420px;bottom:34px}}

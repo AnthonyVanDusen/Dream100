@@ -31,8 +31,11 @@
   const who = () => S.cloud && S.cloud.user ? S.cloud.user.uid : 'me';
   function newSpace(name) { const s = { id: S.uid(), name, start: null, stay: 10, leave: '09:00', back: true }; S.put('spaces', s, true); return s; }
   const runId = (d, w) => space().id + '_' + d + '_' + (w || who());
-  const emptyRun = d => ({ id: runId(d), space: space().id, date: d, who: who(), by: S.cloud && S.cloud.user ? S.cloud.user.name : '', lists: [], added: [], removed: [], force: [], order: [], sort: 'drive', marks: {}, leave: null, back: null, from: null, plan: '', cities: [], moods: [], skip: [], picks: null, pickKey: '', max: null, began: null, ended: null, planned: [] });
-  const run = d => { const e = emptyRun(d || ui.date), r = S.get('runs', e.id); return r ? Object.assign(e, r) : e; };
+  const emptyRun = d => ({ id: runId(d), space: space().id, date: d, who: who(), by: S.cloud && S.cloud.user ? S.cloud.user.name : '', lists: [], added: [], removed: [], force: [], order: [], sort: 'drive', marks: {}, leave: null, back: null, from: null, plan: '', cities: [], moods: [], skip: [], picks: null, pickKey: '', max: null, began: null, ended: null, planned: [], all: null });
+  // A day nobody has touched shows everyone. It is worked out here and only saved once somebody changes it.
+  const drafts = new Map(), narrowed = r => !!(r.cities.length || r.moods.length || r.lists.length), everyone = r => !!r.all && !narrowed(r);
+  const run = d => { const e = emptyRun(d || ui.date), s = S.get('runs', e.id), r = Object.assign(e, s || drafts.get(e.id)); if (r.all == null) r.all = !r.added.length && !Object.keys(r.marks).length && r.date >= today(); return r; };
+  const keep = (r, quiet) => { if (S.get('runs', r.id) || !everyone(r)) return S.put('runs', r, quiet); drafts.set(r.id, r); if (!quiet) S.emit(); };
   const edit = fn => { const r = structuredClone(run()); fn(r); S.put('runs', r); };
   const change = (label, fn) => { const undo = S.act(fn); toast(label, [['Undo', undo]]); };
   const today = () => E.isoDate(new Date()), nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
@@ -48,13 +51,13 @@
   function matched(r) {
     const from = {}, on = (b, w) => { (from[b.id] = from[b.id] || []).push(w); };
     for (const lid of r.lists) { const l = S.get('lists', lid); if (l) for (const id of l.stops) if (biz(id)) on(biz(id), l.name); }
-    if (r.cities.length || r.moods.length) for (const b of mine('biz')) if ((!r.cities.length || r.cities.includes(cityOf(b))) && (!r.moods.length || r.moods.includes(moodOf(b)))) on(b, cityOf(b));
+    if (r.cities.length || r.moods.length || everyone(r)) for (const b of mine('biz')) if ((!r.cities.length || r.cities.includes(cityOf(b))) && (!r.moods.length || r.moods.includes(moodOf(b)))) on(b, cityOf(b));
     return from;
   }
   const maxOf = r => r.max == null ? (space().max == null ? 13 : +space().max) : +r.max;
   // Pick the day's stops when a choice covers more than fits. Settled once the round starts, unless the choice itself changes.
   function pick(r, force) {
-    if (!r.cities.length && !r.moods.length && !r.lists.length) return r.picks || r.pickKey ? Object.assign({}, r, { picks: null, pickKey: '' }) : null;
+    if (!narrowed(r) && !everyone(r)) return r.picks || r.pickKey ? Object.assign({}, r, { picks: null, pickKey: '' }) : null;
     const from = matched(r), all = Object.keys(from).map(biz).filter(b => !noGo(b) && hasPin(b) && (E.hoursOn(b, r.date).state !== 'closed' || r.force.includes(b.id))), max = maxOf(r), marked = Object.keys(r.marks);
     const key = JSON.stringify([r.cities, r.moods, r.lists, max, r.skip, all.map(b => b.id).sort()]); if (r.pickKey === key || (!force && (marked.length || r.began != null))) return null;
     let c = all.filter(b => !r.marks[b.id]), left = max ? Math.max(0, max - marked.filter(id => from[id]).length) : 0, picks = null; r = Object.assign({}, r);
@@ -66,7 +69,7 @@
     r.picks = picks; r.pickKey = key; return r;
   }
   function sort(r) {
-    const seen = new Set(), go = [], out = [], from = matched(r); let more = 0;
+    const seen = new Set(), go = [], out = [], rest = [], from = matched(r);
     for (const id of Object.keys(from).concat(r.added)) {
       const b = biz(id); if (!b || seen.has(id)) continue; seen.add(id);
       const h = E.hoursOn(b, r.date), marked = r.marks[id];
@@ -75,10 +78,10 @@
       else if (r.removed.includes(id)) out.push({ b, why: 'removed', text: 'Taken off this round only' });
       else if (h.state === 'closed' && !r.force.includes(id)) out.push({ b, why: 'closed', text: h.why });
       else if (!hasPin(b)) out.push({ b, why: 'nopin', text: b.address ? 'Address not found on the map yet' : 'No address yet' });
-      else if (r.picks && !r.picks.includes(id) && !r.added.includes(id) && !r.force.includes(id)) more++;
+      else if (r.picks && !r.picks.includes(id) && !r.added.includes(id) && !r.force.includes(id)) rest.push(b);
       else go.push(b);
     }
-    return { go: go.filter(hasPin), out, from, more };
+    return { go: go.filter(hasPin), out, from, rest, more: rest.length };
   }
   const startOf = r => r.from || space().start, leaveOf = r => E.toMin(r.leave || space().leave || '09:00'), backOf = r => r.back == null ? space().back !== false : r.back;
   const stayOf = b => +b.stay || +space().stay || 10;
@@ -87,21 +90,21 @@
   function planKey(r, go) { const s = startOf(r); return [go.map(b => b.id + b.lat.toFixed(4) + b.lng.toFixed(4)).sort().join(), s ? s.lat.toFixed(4) + s.lng.toFixed(4) : '-', backOf(r) ? 1 : 0, r.sort, r.sort === 'hours' ? leaveOf(r) + JSON.stringify(go.map(b => [b.hours, stayOf(b)])) : ''].join('|'); }
   let planning = 0;
   async function plan(force) {
-    if (!space()) return;
-    const fresh = pick(run()); if (fresh) return S.put('runs', fresh);
-    const r = run(), { go } = sort(r); if (!go.length) { if (r.order.length) { r.order = []; r.plan = ''; S.put('runs', structuredClone(r)); } return; }
+    if (locked() || !space()) return;
+    const fresh = pick(run()); if (fresh) return keep(fresh);
+    const r = run(), { go } = sort(r); if (!go.length) { if (r.order.length) { r.order = []; r.plan = ''; keep(structuredClone(r)); } return; }
     const key = planKey(r, go), src = r.roads === false && ui.roads;
     const start = startOf(r), pts = (start ? [start] : []).concat(go), known = pts.every(a => pts.every(b => a === b || Drive.leg(a, b)[2])), settled = r.plan === key && !force && !src;
     if (settled && known) return;
     const turn = ++planning;
     // Show an order right away from rough distances, then settle it with real road times
     if (settled) { ui.busy = true; paintDay(); } // planned on another device: the order stands, only the times are missing here
-    else if (!known) { ui.busy = true; const q = structuredClone(r); q.order = solve(r, go); S.put('runs', q, true); paintDay(); }
+    else if (!known) { ui.busy = true; const q = structuredClone(r); q.order = solve(r, go); keep(q, true); paintDay(); }
     const roads = await Drive.load(pts); if (turn !== planning) return;
     ui.busy = false; ui.roads = roads;
     if (settled) { if (ui.tab === 'day') paintDay(); return; }
     const cur = run(); if (cur.id !== r.id || planKey(cur, sort(cur).go) !== key) return plan();
-    const o = solve(cur, go), n = structuredClone(cur); n.order = o; n.plan = key; n.roads = roads; S.put('runs', n);
+    const o = solve(cur, go), n = structuredClone(cur); n.order = o; n.plan = key; n.roads = roads; keep(n);
   }
   function solve(r, go) {
     const ids = new Set(go.map(b => b.id)), fixed = marksInOrder(r).filter(id => ids.has(id)), rest = go.filter(b => !r.marks[b.id]).sort((a, b) => a.id < b.id ? -1 : 1), start = startOf(r);
@@ -148,21 +151,28 @@
     el.innerHTML = html;
     if (id && $(id)) { $(id).focus({ preventScroll: true }); if (at != null) try { $(id).setSelectionRange(at, at); } catch (e) {} }
   }
+  // With a shared list, nothing on the site opens until somebody signs in
+  const locked = () => !!window.D100_CLOUD && !DEMO && !(S.cloud && S.cloud.user);
+  function gate(shared) {
+    const st = window.Cloud ? window.Cloud.state : 'loading', dom = (window.D100_CLOUD || {}).domain, b = (a, t, c) => '<button class="btn ' + (c || '') + '" type="button" data-cloud="' + a + '">' + t + '</button>';
+    for (const d of document.querySelectorAll('dialog[open]')) if (!shared) d.close();
+    $('gate').innerHTML = '<div class="gatebox"><div class="brand">Dream100</div>' + (shared ? !S.cloud.ready ? '<p role="status">Loading the shared list\u2026</p>'
+      : '<h1>You\u2019re not on the team list yet</h1><p>Signed in as ' + esc(shared.email) + '. Ask your manager to add this email in Dream100 under Settings, Add teammate. It opens here by itself.</p>' + b('out', 'Use a different account') + '<details><summary>Setting up Dream100 for the first time?</summary><p>Only the owner\u2019s account can start a shared list.</p>' + (S.localCopy().biz.some(x => x.space !== 'sample') ? b('up', 'Share the list on this device', 'go') : '<button class="btn go" type="button" data-do="import">Load a Dream100 file</button>') + '<button class="btn" type="button" data-do="newspace">Start an empty location</button></details>'
+      : st === 'loading' ? '<p role="status">Checking your sign-in\u2026</p>'
+      : st === 'offline' ? '<h1>No connection</h1><p>Dream100 needs a connection the first time you sign in on a device.</p><button class="btn go" type="button" data-do="reload">Try again</button>'
+      : st === 'verify' ? window.Cloud.panel(esc)
+      : '<h1>Sign in to continue</h1>' + (st === 'wrong' ? '<p class="warn" role="alert">' + esc(window.Cloud.bad || 'That account') + ' can\u2019t open Dream100.</p>' : '') + '<p>' + (dom ? 'Only @' + esc(dom) + ' accounts can get in.' : 'Use the email your manager added.') + '</p>' + b('in', 'Sign in with Google', 'go')) + '</div>';
+  }
   function paint() {
-    const shared = S.cloud && S.cloud.user;
-    if (shared && !S.data.spaces.length) { // signed in, but nothing to show yet
-      for (const t of TABS) $('v-' + t[0]).hidden = true; $('daylist').innerHTML = ''; $('nextbar').innerHTML = ''; $('tabs').innerHTML = ''; $('space').hidden = document.querySelector('.find').hidden = true;
-      put($('banner'), ''); $('v-set').hidden = false;
-      return put($('v-set'), S.cloud.ready ? '<h1>Signed in</h1><div class="panel"><p>Signed in as ' + esc(shared.email) + '. No list is shared with this email yet.</p><p><strong>Joining a team?</strong> Ask the owner to add this email under Settings, then it shows up here by itself.</p><p><strong>Setting it up?</strong></p><div class="row">' + (S.localCopy().biz.some(b => b.space !== 'sample') ? '<button class="btn go" type="button" data-cloud="up">Share the list on this device</button>' : '<button class="btn go" type="button" data-do="import">Load a Dream100 file</button>') + '<button class="btn" type="button" data-do="newspace">Start an empty location</button><button class="text" type="button" data-cloud="out">Sign out</button></div></div>' : '<div class="panel"><p role="status">Loading the shared list\u2026</p></div>');
-    }
-    $('space').hidden = document.querySelector('.find').hidden = false;
+    const shared = S.cloud && S.cloud.user, shut = locked() || (shared && !S.data.spaces.length);
+    document.body.classList.toggle('locked', !!shut); if (shut) return gate(shared); $('gate').replaceChildren();
     if (!S.data.spaces.length) { const s = newSpace(Repair.HOME); S.setPref('space', s.id); }
     if (!S.get('spaces', S.prefs.space)) S.setPref('space', S.data.spaces[0].id);
     put($('tabs'), TABS.map(t => '<button type="button" data-tab="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + I(t[2]) + t[1] + '</button>').join(''));
     put($('space'), S.data.spaces.map(s => '<option value="' + esc(s.id) + '"' + (s.id === space().id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '<option value="+">Add a location\u2026</option>');
     for (const t of TABS) $('v-' + t[0]).hidden = ui.tab !== t[0];
     document.body.classList.toggle('mapbig', ui.big && ui.tab === 'day');
-    put($('banner'), S.cloud && !S.cloud.user && ui.tab !== 'set' && window.Cloud.state !== 'loading' ? '<div class="banner">' + (window.Cloud.state === 'offline' ? 'No connection to the shared list. Changes here stay on this device.' : 'You\u2019re not signed in, so this is only on this device.<button class="text" data-tab="set">Sign in to the shared list</button>') + '</div>' : S.cloud && S.cloud.user && window.Cloud.ready && ui.tab !== 'set' && window.Cloud.waiting() ? '<div class="banner">' + plural(window.Cloud.waiting(), 'business is', 'businesses are') + ' only on this device.<button class="text" data-cloud="up">Move to the shared list</button></div>' : S.saveFailed ? '<div class="banner">This browser is not letting Dream100 save. Private windows do this. Export a backup before you close it.<button class="text" data-do="backup">Export backup</button></div>' : DEMO ? '<div class="banner">' + window.D100_DEMO + '</div>' : '');
+    put($('banner'), S.cloud && S.cloud.user && window.Cloud.ready && ui.tab !== 'set' && window.Cloud.waiting() ? '<div class="banner">' + plural(window.Cloud.waiting(), 'business is', 'businesses are') + ' only on this device.<button class="text" data-cloud="up">Move to the shared list</button></div>' : S.saveFailed ? '<div class="banner">This browser is not letting Dream100 save. Private windows do this. Export a backup before you close it.<button class="text" data-do="backup">Export backup</button></div>' : DEMO ? '<div class="banner">' + window.D100_DEMO + '</div>' : '');
     ({ day: paintDay, biz: paintBiz, lists: paintLists, past: paintPast, set: paintSet })[ui.tab]();
   }
 
@@ -170,11 +180,11 @@
     if (ui.tab !== 'day' || !space()) return;
     const m = model(), { r, t, s } = m, hol = E.holiday(ui.date), total = m.stops.length, done = m.stops.filter(b => r.marks[b.id]).length, start = startOf(r), L = lists().filter(l => r.lists.includes(l.id)), max = maxOf(r);
     const count = new Map(); for (const b of mine('biz')) if (!noGo(b)) count.set(cityOf(b), (count.get(cityOf(b)) || 0) + 1);
-    const C = [...count].filter(c => c[0] !== 'No city').sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), chosen = r.cities.length || r.moods.length || r.lists.length;
+    const C = [...count].filter(c => c[0] !== 'No city').sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), all = everyone(r), chosen = narrowed(r) || all, sum = C.reduce((n, c) => n + c[1], 0);
     put($('dayhead'), '<div class="datebar"><button class="icon" type="button" data-day="-1" aria-label="Day before">' + I('left') + '</button><h1>' + (ui.date === today() ? 'Today, ' : '') + niceDate(ui.date, ui.date === today() ? { month: 'short', day: 'numeric' } : undefined) + '</h1><label class="icon" title="Pick a date">' + I('cal') + '<input type="date" id="date" aria-label="Pick a date" value="' + ui.date + '"></label><button class="icon" type="button" data-day="1" aria-label="Day after">' + I('right') + '</button></div>'
-      + '<div class="chips" role="group" aria-label="Cities in this route">' + C.map(c => '<button type="button" class="chip" data-city="' + esc(c[0]) + '" aria-pressed="' + r.cities.includes(c[0]) + '">' + esc(c[0]) + ' <b>' + c[1] + '</b></button>').join('') + L.map(l => '<button type="button" class="chip" data-list="' + esc(l.id) + '" aria-pressed="true">' + esc(l.name) + ' ' + I('x') + '</button>').join('') + '</div>'
-      + (C.length ? '<div class="picks"><label>Who <select id="who"><option value="">Everyone</option>' + MOODS.slice(0, 3).map(x => '<option value="' + x[0] + '"' + (r.moods.includes(x[0]) ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label><label>Stops <select id="max">' + [[8, 'Up to 8'], [10, 'Up to 10'], [13, 'Up to 13'], [15, 'Up to 15'], [20, 'Up to 20'], [0, 'All']].map(x => '<option value="' + x[0] + '"' + (max === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' : '')
-      + (chosen && s.more ? '<p class="why">' + (total - done) + ' of ' + (total - done + s.more) + ' picked: close together, longest since your last visit.<button class="text" type="button" data-do="others">Pick others</button></p>' : '')
+      + '<div class="chips" role="group" aria-label="Cities in this route">' + (C.length > 1 ? '<button type="button" class="chip" data-allcities aria-pressed="' + !!(all || (r.moods.length && !r.cities.length)) + '">All cities <b>' + sum + '</b></button>' : '') + C.map(c => '<button type="button" class="chip" data-city="' + esc(c[0]) + '" aria-pressed="' + r.cities.includes(c[0]) + '">' + esc(c[0]) + ' <b>' + c[1] + '</b></button>').join('') + L.map(l => '<button type="button" class="chip" data-list="' + esc(l.id) + '" aria-pressed="true">' + esc(l.name) + ' ' + I('x') + '</button>').join('') + '</div>'
+      + (C.length ? '<div class="picks"><label>Who <select id="who"><option value="">Everyone</option>' + MOODS.slice(0, 3).map(x => '<option value="' + x[0] + '"' + (r.moods.includes(x[0]) ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '<option value="hand"' + (chosen ? '' : ' selected') + '>Picked by hand</option></select></label><label>Stops <select id="max">' + [[8, 'Up to 8'], [10, 'Up to 10'], [13, 'Up to 13'], [15, 'Up to 15'], [20, 'Up to 20'], [0, 'All']].map(x => '<option value="' + x[0] + '"' + (max === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' : '')
+      + (chosen && s.more ? '<p class="why">' + (total - done) + ' of ' + (total - done + s.more) + ' picked: close together, longest since your last visit.<span class="row"><button class="text" type="button" data-do="showall">Show all ' + (total - done + s.more) + '</button><button class="text" type="button" data-do="others">Pick others</button></span></p>' : '')
       + (total ? '<div class="sum"><div><b>' + (done ? total - done : total) + '</b>' + (done ? 'left of ' + total : total === 1 ? 'stop' : 'stops') + '</div><div><b>' + E.span(done ? t.left : t.drive) + '</b>driving' + (done ? ' left' : '') + ', ' + E.miles(done ? t.leftDist : t.dist) + '</div><div><b>' + E.clock(t.done) + '</b>' + (t.home ? 'back' : 'finished') + '</div><div><b>' + m.stops.filter(b => !r.marks[b.id]).reduce((n, b) => n + boxes(b), 0) + '</b>treat boxes' + (done ? ' left' : '') + '</div></div>' : ''));
 
     let h = ''; $('v-day').classList.toggle('nobiz', !mine('biz').length);
@@ -190,7 +200,8 @@
       else if (r.sort === 'manual') h += '<div class="notice">You changed this order by hand.<button class="text" data-sort="drive">Use shortest drive</button></div>';
       if (ui.busy) h += '<div class="notice" role="status">Checking real drive times\u2026</div>';
       if (total) h += road(m, H);
-      else h += '<div class="empty"><h2>No stops on this round yet</h2><p>' + (C.length ? 'Tap a city above, or add a stop.' : 'Add addresses to your businesses and their cities show up here.') + '</p></div>';
+      else h += '<div class="empty"><h2>No stops on this round yet</h2><p>' + (C.length ? 'Tap a city above, choose Everyone, or add a stop.' : 'Add addresses to your businesses and their cities show up here.') + '</p></div>';
+      if (total && s.rest.length) h += '<details class="tray" data-rest' + (ui.restOpen ? ' open' : '') + '><summary><h2>Not on this route yet</h2><span class="muted">' + plural(s.rest.length, 'more business', 'more businesses') + ' to choose from</span></summary><ul>' + s.rest.slice().sort((a, b) => cityOf(a).localeCompare(cityOf(b)) || byName(a, b)).map(b => '<li><div><button class="text name" type="button" data-biz="' + esc(b.id) + '">' + esc(b.name) + '</button><span class="muted">' + esc(cityOf(b)) + (moodOf(b) === 'love' ? ', loves us' : moodOf(b) === 'new' ? ', new' : '') + '</span></div><button class="text" type="button" data-force="' + esc(b.id) + '" aria-label="Add ' + esc(b.name) + '">Add</button></li>').join('') + '</ul></details>';
       if (s.out.length) { const c = k => s.out.filter(o => o.why === k).length, bits = [[c('closed'), 'closed that day'], [c('avoid'), 'don\u2019t go'], [c('removed'), 'taken off'], [c('nopin'), 'without a place on the map']].filter(x => x[0]).map(x => x[0] + ' ' + x[1]).join(', ');
         h += '<details class="tray"' + (s.out.length < 4 || ui.trayOpen ? ' open' : '') + '><summary><h2>Left out of this route</h2><span class="muted">' + bits + '</span></summary><ul>' + s.out.map(o => '<li><div><strong>' + esc(o.b.name) + '</strong> ' + (o.why === 'avoid' ? '<span class="tag no">' + I('ban') + 'Don\u2019t go</span>' : '') + '<br><span class="muted">' + esc(o.text) + '</span></div>' + (o.why === 'closed' ? '<button class="text" data-force="' + esc(o.b.id) + '">Include anyway</button>' : o.why === 'removed' ? '<button class="text" data-back="' + esc(o.b.id) + '">Put back</button>' : '<button class="text" data-biz="' + esc(o.b.id) + '">' + (o.why === 'nopin' ? 'Fix address' : 'Open') + '</button>') + '</li>').join('') + '</ul></details>'; }
     }
@@ -242,7 +253,7 @@
     return Near.list().filter(n => n.name && !(n.phone && tel.has(E.digits(n.phone))) && !pins.some(b => { const d = E.haversine(b, n); return d < 45 || (d < 900 && E.nameKey(b.name) === E.nameKey(n.name)); }));
   }
   function nearby(a) {
-    if (S.prefs.near === false || DEMO) return; const P = mine('biz').filter(hasPin); let box = a;
+    if (S.prefs.near === false || DEMO || locked()) return; const P = mine('biz').filter(hasPin); let box = a;
     if (!box) { if (!P.length) return; const mid = v => v.sort((x, y) => x - y)[v.length >> 1], la = mid(P.map(b => b.lat)), ln = mid(P.map(b => b.lng)), Q = P.filter(b => Math.abs(b.lat - la) < 0.35 && Math.abs(b.lng - ln) < 0.4); box = { s: Math.min(...Q.map(b => b.lat)) - 0.03, n: Math.max(...Q.map(b => b.lat)) + 0.03, w: Math.min(...Q.map(b => b.lng)) - 0.03, e: Math.max(...Q.map(b => b.lng)) + 0.03 }; if (!a && Near.has(box)) return; }
     Near.load(box).then(() => { if (ui.tab === 'day') paintDay(); }); paintMapUi();
   }
@@ -328,7 +339,7 @@
       + (boss ? '<p class="muted">' + (S.cloud && S.cloud.user ? 'Only managers see the routes and alerts below. Workers see their own visits and nothing else.' : 'Routes and alerts will be for managers only once shared sign-in is on. Right now this is just your device.') + '</p>' : '')
       + '<div class="lists">' + R.slice(0, ui.allRuns ? 999 : 30).map(r => {
         r = Object.assign(emptyRun(r.date), r); const c = k => Object.values(r.marks).filter(x => x.s === k).length, f = boss ? review(r).flags : [], by = {}; for (const x of f) by[x.k] = (by[x.k] || 0) + 1;
-        return '<article class="panel visit"><div class="row"><h2 class="grow">' + niceDate(r.date, { weekday: 'short', month: 'short', day: 'numeric' }) + '</h2>' + (r.by ? '<span>' + esc(r.by) + '</span>' : '') + '</div><p class="muted">' + esc(r.cities.concat(r.lists.map(x => (S.get('lists', x) || {}).name)).filter(Boolean).join(', ') || 'Picked by hand') + '</p><div class="sum"><div><b>' + c('completed') + '</b>completed</div><div><b>' + c('skipped') + '</b>skipped</div><div><b>' + c('closed') + '</b>closed</div></div>'
+        return '<article class="panel visit"><div class="row"><h2 class="grow">' + niceDate(r.date, { weekday: 'short', month: 'short', day: 'numeric' }) + '</h2>' + (r.by ? '<span>' + esc(r.by) + '</span>' : '') + '</div><p class="muted">' + esc(r.cities.concat(r.lists.map(x => (S.get('lists', x) || {}).name)).filter(Boolean).join(', ') || (r.all ? 'All cities' : 'Picked by hand')) + '</p><div class="sum"><div><b>' + c('completed') + '</b>completed</div><div><b>' + c('skipped') + '</b>skipped</div><div><b>' + c('closed') + '</b>closed</div></div>'
           + (boss ? f.length ? '<div class="row" style="gap:6px">' + Object.entries(by).map(x => '<span class="tag no">' + x[1] + ' ' + FLAG[x[0]] + '</span>').join('') + '</div>' : '<p><span class="tag ref">Followed the plan</span></p>' : '')
           + '<div class="row">' + (boss ? '<button class="btn main small" type="button" data-route="' + esc(r.id) + '">See the route driven</button>' : '') + (r.who === me ? '<button class="text" data-goto="' + r.date + '">Open that day</button>' : '') + '</div></article>'; }).join('') + '</div>' + (R.length > 30 && !ui.allRuns ? '<button class="btn" type="button" data-do="allruns">Show all ' + R.length + '</button>' : '') : '<div class="panel empty"><p>Check off a stop as completed, skipped or closed and it shows up here.</p></div>'));
   }
@@ -618,7 +629,7 @@
   const Geo = {
     on: false, left: 0, total: 0, down: false,
     async run() {
-      if (Geo.on || DEMO) return; Geo.on = true; Geo.down = false; let fails = 0; const todo = () => mine('biz').filter(b => !hasPin(b) && b.address && b.geo !== 'none'); Geo.total = todo().length;
+      if (Geo.on || DEMO || locked()) return; Geo.on = true; Geo.down = false; let fails = 0; const todo = () => mine('biz').filter(b => !hasPin(b) && b.address && b.geo !== 'none'); Geo.total = todo().length;
       for (let b; (b = todo()[0]);) {
         Geo.left = todo().length; if (ui.tab === 'biz') paintBiz(); let g = null;
         try { g = await Find.address(b.address); fails = 0; } catch (e) { if (++fails > 1) { Geo.down = true; break; } continue; }
@@ -675,21 +686,22 @@
 
   const DO = {
     search: searchBox,
-    newbiz: () => openBiz(), import: importBox, sample: () => { ui.date = window.D100_SAMPLE.load(S) || ui.date; paint(); plan(); scrollTo(0, 0); }, addstop: addStop, whole: wholeRoute, start: () => startBox(false), newlist: () => listBox(), names: findNames, onmap: () => { ui.tab = 'day'; ui.big = true; S.setPref('near', true); paint(); nearby(); scrollTo(0, 0); }, begin, endround: endRound, resume: () => { Track.begin(run()); paint(); }, others: () => edit(r => { const m = model(); r.skip = [...new Set(r.skip.concat(m.stops.filter(b => !r.marks[b.id]).map(b => b.id)))]; Object.assign(r, pick(r, true) || {}); }), allruns: () => { ui.allRuns = true; paint(); }, retry: () => { Drive.retry(); pathFor = ''; plan(true); }, geo: () => Geo.run(),
+    reload: () => location.reload(), newbiz: () => openBiz(), import: importBox, sample: () => { ui.date = window.D100_SAMPLE.load(S) || ui.date; paint(); plan(); scrollTo(0, 0); }, addstop: addStop, whole: wholeRoute, showall: () => edit(r => { r.max = 0; r.skip = []; Object.assign(r, pick(r, true) || {}); }), start: () => startBox(false), newlist: () => listBox(), names: findNames, onmap: () => { ui.tab = 'day'; ui.big = true; S.setPref('near', true); paint(); nearby(); scrollTo(0, 0); }, begin, endround: endRound, resume: () => { Track.begin(run()); paint(); }, others: () => edit(r => { const m = model(); r.skip = [...new Set(r.skip.concat(m.stops.filter(b => !r.marks[b.id]).map(b => b.id)))]; Object.assign(r, pick(r, true) || {}); }), allruns: () => { ui.allRuns = true; paint(); }, retry: () => { Drive.retry(); pathFor = ''; plan(true); }, geo: () => Geo.run(),
     editspace: () => startBox(true, space(), 'Edit location'), newspace: () => startBox(true, { id: S.uid(), name: '', start: null, stay: 10, leave: '09:00', back: true }, 'New location'), restore: restoreBox,
     backup: () => saveFile('dream100-backup-' + today() + '.json', JSON.stringify(Object.assign({ app: 'dream100' }, S.data)), 'application/json'),
     csv: () => saveFile('dream100-businesses.csv', '\ufeff' + E.toCsv([['Business name', 'Address', 'City', 'List', 'Type', 'Phone', 'Contact', 'Website', 'Hours', 'Hours source', 'Treat boxes', 'Refers us', "Don't go", 'Why', 'Last visit', 'Good to know', 'Latest note']].concat(mine('biz').sort(byName).map(b => [b.name, b.address, cityOf(b), shelf(b) === 'no' ? "Don't go" : MOOD[shelf(b)], b.type, b.phone, b.contact, b.website, E.hoursText(b.hours), b.hoursSource, boxes(b), b.refers ? 'yes' : '', b.avoid ? 'yes' : '', b.avoidWhy, lastVisit(b.id), b.notes, (diary(b).find(x => x.t) || {}).t || '']))), 'text/csv')
   };
   document.addEventListener('click', e => {
-    const x = e.target.closest('[data-tab],[data-day],[data-list],[data-do],[data-app],[data-sort],[data-force],[data-back],[data-biz],[data-more],[data-filter],[data-off],[data-planlist],[data-fill],[data-rename],[data-goto],[data-cloud],[data-city],[data-air],[data-near],[data-big],[data-look],[data-noplace],[data-pl],[data-plan],[data-shelf],[data-route],summary'); if (!x || x.closest('dialog')) return; const a = x.dataset;
+    const x = e.target.closest('[data-tab],[data-day],[data-list],[data-do],[data-app],[data-sort],[data-force],[data-back],[data-biz],[data-more],[data-filter],[data-off],[data-planlist],[data-fill],[data-rename],[data-goto],[data-cloud],[data-city],[data-air],[data-near],[data-big],[data-look],[data-noplace],[data-pl],[data-plan],[data-shelf],[data-route],[data-allcities],summary'); if (!x || x.closest('dialog')) return; const a = x.dataset;
     if (a.tab) { ui.big = false; ui.place = null; clearTimeout(toastT); toastEl.replaceChildren(); ui.tab = a.tab; try { history.replaceState(null, '', '#' + a.tab); } catch (err) {} paint(); if (a.tab === 'day') plan(); $('main').scrollTop = 0; scrollTo(0, 0); }
     else if (a.day) { ui.date = E.addDays(ui.date, +a.day); ui.sel = null; paint(); plan(); }
-    else if (a.city) edit(r => { r.cities = r.cities.includes(a.city) ? r.cities.filter(i => i !== a.city) : r.cities.concat(a.city); r.skip = []; Object.assign(r, pick(r, true) || {}); });
+    else if (a.city) edit(r => { r.cities = r.cities.includes(a.city) ? r.cities.filter(i => i !== a.city) : r.cities.concat(a.city); r.all = true; r.skip = []; Object.assign(r, pick(r, true) || {}); });
+    else if ('allcities' in a) edit(r => { r.cities = []; r.lists = []; r.all = true; r.skip = []; Object.assign(r, pick(r, true) || {}); });
     else if (a.air) { S.setPref('air', a.air === '1'); map.setMode(a.air === '1' ? 'air' : 'map'); paintMapUi(); } else if ('near' in a) { S.setPref('near', S.prefs.near === false); nearby(); paintDay(); }
     else if ('big' in a) { ui.big = !ui.big; if (!ui.big) ui.place = null; paint(); } else if ('look' in a) { const v = map.area(), P = 0.01; if (v) nearby({ s: v.s - P, w: v.w - P, n: v.n + P, e: v.e + P }); }
     else if ('noplace' in a) showPlace(null); else if (a.pl) { if (a.pl === 'open') openBiz(ui.place.mine); else if (a.pl === 'round') { const id = ui.place.mine, big = ui.big; oneOff(id); ui.big = big; paint(); } else addPlace(a.pl === 'both'); }
     else if (a.plan) { ui.tab = 'day'; ui.date = today(); ui.big = false; edit(r => { r.moods = [a.plan]; r.cities = a.in ? [a.in] : []; r.skip = []; Object.assign(r, pick(r, true) || {}); }); paint(); plan(); scrollTo(0, 0); }
-    else if (a.shelf) { ui.shelf = ui.shelf === a.shelf ? '' : a.shelf; paintLists(); } else if (a.route) routeBox(a.route); else if (x.tagName === 'SUMMARY') ui.trayOpen = !x.parentNode.open;
+    else if (a.shelf) { ui.shelf = ui.shelf === a.shelf ? '' : a.shelf; paintLists(); } else if (a.route) routeBox(a.route); else if (x.tagName === 'SUMMARY') { if ('rest' in x.parentNode.dataset) ui.restOpen = !x.parentNode.open; else ui.trayOpen = !x.parentNode.open; }
     else if (a.list) edit(r => { r.lists = r.lists.includes(a.list) ? r.lists.filter(i => i !== a.list) : r.lists.concat(a.list); });
     else if (a.do) DO[a.do] && DO[a.do](); else if (a.app) { S.setPref('app', a.app); paint(); }
     else if (a.sort) edit(r => { r.sort = a.sort; r.plan = ''; });
@@ -705,14 +717,14 @@
     if (t.dataset.mark) mark(t.dataset.id, t.dataset.mark, t.checked);
     else if (t.dataset.note) { const n = structuredClone(run()), k = n.marks[t.dataset.note]; if (k) { k.note = t.value.trim(); S.put('runs', n); } }
     else if (t.id === 'date' && t.value) { ui.date = t.value; ui.sel = null; paint(); plan(); }
-    else if (t.id === 'who') edit(r => { r.moods = t.value ? [t.value] : []; r.skip = []; Object.assign(r, pick(r, true) || {}); });
+    else if (t.id === 'who') edit(r => { const hand = t.value === 'hand'; r.moods = t.value && !hand ? [t.value] : []; r.all = !hand; if (hand) { r.cities = []; r.lists = []; } r.skip = []; Object.assign(r, pick(r, true) || {}); });
     else if (t.id === 'max') { S.put('spaces', Object.assign({}, space(), { max: +t.value }), true); edit(r => { r.max = +t.value; r.skip = []; Object.assign(r, pick(r, true) || {}); }); }
     else if (t.id === 'city') { ui.city = t.value; paintBiz(); } else if (t.dataset.move) { const id = t.dataset.move, k = t.value; t.value = ''; if (k) moveTo(id, k); }
     else if (t.id === 'trackon') { S.put('spaces', Object.assign({}, space(), { track: t.checked })); if (!t.checked) Track.end(); }
     else if (t.id === 'space') { if (t.value === '+') { paint(); DO.newspace(); } else { S.setPref('space', t.value); ui.sel = null; paint(); plan(); Geo.run(); } }
   });
   document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; put($('bizrows'), rowsHtml(bizRows())); } });
-  document.addEventListener('keydown', e => { if (document.querySelector('dialog[open]')) return; const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName); if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); searchBox(); } });
+  document.addEventListener('keydown', e => { if (document.body.classList.contains('locked') || document.querySelector('dialog[open]')) return; const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName); if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); searchBox(); } });
   addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.some(x => x[0] === t) && t !== ui.tab) { ui.tab = t; paint(); plan(); } });
   addEventListener('online', () => { Drive.retry(); plan(); Geo.run(); });
   // A phone left open overnight should wake up on the new day
@@ -724,7 +736,7 @@
   // Clean up after older versions and rough imports, on this device's own copy
   if (!S.cloud && !DEMO) { const n = S.data.biz.length || S.data.spaces.length ? Repair.tidy(S) : 0; if (n) S.saveLocal(); }
   paint(); plan(); Geo.run();
-  { const r = space() && run(today()); if (r && r.began != null && r.ended == null && space().track !== false && S.prefs.trackOk && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') { Track.begin(r); paint(); } }).catch(() => {}); }
+  { const r = !locked() && space() && run(today()); if (r && r.began != null && r.ended == null && space().track !== false && S.prefs.trackOk && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') { Track.begin(r); paint(); } }).catch(() => {}); }
   if (window.Cloud) window.Cloud.start({ toast });
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
