@@ -157,6 +157,7 @@
     if (id && $(id)) { $(id).focus({ preventScroll: true }); if (at != null) try { $(id).setSelectionRange(at, at); } catch (e) {} }
   }
   // With a shared list, nothing on the site opens until somebody signs in
+  const coming = () => !!(S.cloud && S.cloud.user) && !mine('biz').length && !window.Cloud.here.has((space() || {}).id);
   const locked = () => !!window.D100_CLOUD && !DEMO && !(S.cloud && S.cloud.user);
   function gate(shared) {
     const st = window.Cloud ? window.Cloud.state : 'loading', b = (a, t, c) => '<button class="btn ' + (c || '') + '" type="button" data-cloud="' + a + '">' + t + '</button>', lost = '<h1>No connection</h1><p>Dream100 needs a connection to open here the first time.</p><button class="btn go" type="button" data-do="reload">Try again</button>';
@@ -194,7 +195,8 @@
       + (total ? '<div class="sum"><div><b>' + (done ? total - done : total) + '</b>' + (done ? 'left of ' + total : total === 1 ? 'stop' : 'stops') + '</div><div><b>' + E.span(done ? t.left : t.drive) + '</b>driving' + (done ? ' left' : '') + ', ' + E.miles(done ? t.leftDist : t.dist) + '</div><div><b>' + E.clock(t.done) + '</b>' + (t.home ? 'back' : 'finished') + '</div><div><b>' + m.stops.filter(b => !r.marks[b.id]).reduce((n, b) => n + boxes(b), 0) + '</b>treat boxes' + (done ? ' left' : '') + '</div></div>' : ''));
 
     let h = ''; $('v-day').classList.toggle('nobiz', !mine('biz').length);
-    if (!mine('biz').length) h = '<div class="empty"><h2>Start with your spreadsheet</h2><p>Bring in every business at once. Dream100 finds each address on the map and sorts them by city.</p><div class="row"><button class="btn go" data-do="import">' + I('up') + 'Import spreadsheet</button><button class="btn" data-do="newbiz">Add one by hand</button></div><button class="text" data-do="sample">Look around with sample stops first</button></div>';
+    if (coming()) h = '<div class="empty"><p role="status">Loading your businesses\u2026</p></div>';
+    else if (!mine('biz').length) h = '<div class="empty"><h2>Start with your spreadsheet</h2><p>Bring in every business at once. Dream100 finds each address on the map and sorts them by city.</p><div class="row"><button class="btn go" data-do="import">' + I('up') + 'Import spreadsheet</button><button class="btn" data-do="newbiz">Add one by hand</button></div><button class="text" data-do="sample">Look around with sample stops first</button></div>';
     else {
       h += '<div class="tools"><button class="btn small" data-do="addstop">' + I('plus') + 'Add a stop</button>' + (total ? '<button class="btn small" data-do="whole">Send route to maps</button>' : '') + seg() + '</div>';
       h += checkNote();

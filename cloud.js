@@ -8,7 +8,7 @@
   const pack = (x, inList) => Array.isArray(x) ? (inList ? { _l: x.map(y => pack(y, true)) } : x.map(y => pack(y, true))) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).filter(e => e[1] !== undefined).map(([k, v]) => [k, pack(v)])) : x;
   const unpack = x => Array.isArray(x) ? x.map(unpack) : x && typeof x === 'object' ? (Array.isArray(x._l) ? x._l.map(unpack) : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, unpack(v)]))) : x;
   const Cloud = {
-    user: null, state: 'loading',
+    user: null, state: 'loading', here: new Set(), // locations whose businesses have arrived
     async start(o) {
       toast = o.toast; const cfg = window.D100_CLOUD; if (!cfg) return;
       S.cloud = Cloud.idle;
@@ -22,7 +22,7 @@
     idle: { user: null, panel: () => Cloud.panel(), act: (a, h) => Cloud.act(a, h), write() { S.cloud = null; S.saveLocal(); S.cloud = Cloud.idle; }, remove() { Cloud.idle.write(); } },
     shut() { stop.forEach(f => f()); stop = []; if (Cloud.user) { Cloud.user = null; S.data = S.localCopy(); } Cloud.ready = false; if (Cloud.state !== 'offline') Cloud.state = 'out'; S.cloud = Cloud.idle; S.emit(); },
     open(u) {
-      Cloud.user = { uid: u.uid, name: u.displayName || u.email, email: String(u.email).toLowerCase() }; Cloud.state = 'in';
+      Cloud.user = { uid: u.uid, name: u.displayName || u.email, email: String(u.email).toLowerCase() }; Cloud.state = 'in'; Cloud.here.clear();
       const live = new Map(); S.data = { spaces: [], biz: [], lists: [], runs: [], tracks: [] }; S.cloud = Cloud;
       const fail = e => { Cloud.state = e && e.code === 'permission-denied' ? 'denied' : 'offline'; S.emit(); };
       stop.push(db.collection('spaces').where('emails', 'array-contains', Cloud.user.email).onSnapshot(q => {
@@ -32,7 +32,7 @@
         for (const id of ids) if (!live.has(id)) {
           const offs = {}; let on = true;
           // A location created a moment ago may not have reached the server yet, so a refusal is retried before it counts
-          const listen = (c, n) => { offs[c] = db.collection('spaces').doc(id).collection(c).onSnapshot(s => { S.data[c] = S.data[c].filter(x => x.space !== id).concat(s.docs.map(d => Object.assign(unpack(d.data()), { id: d.id, space: id }))); S.emit(); }, e => { if (on && n < 6 && e && e.code === 'permission-denied') setTimeout(() => on && listen(c, n + 1), 400 * 2 ** n); else if (on) fail(e); }); };
+          const listen = (c, n) => { offs[c] = db.collection('spaces').doc(id).collection(c).onSnapshot(s => { if (c === 'biz') Cloud.here.add(id); S.data[c] = S.data[c].filter(x => x.space !== id).concat(s.docs.map(d => Object.assign(unpack(d.data()), { id: d.id, space: id }))); S.emit(); }, e => { if (on && n < 6 && e && e.code === 'permission-denied') setTimeout(() => on && listen(c, n + 1), 400 * 2 ** n); else if (on) fail(e); }); };
           const off = () => { on = false; Object.values(offs).forEach(f => f()); }; off.boss = boss(id); live.set(id, off);
           // Driven routes are for managers; the database refuses them to anyone else
           ['biz', 'lists', 'runs'].concat(off.boss ? 'tracks' : []).forEach(c => listen(c, 0));
