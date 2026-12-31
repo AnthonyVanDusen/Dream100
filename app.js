@@ -166,7 +166,7 @@
     const st = window.Cloud ? window.Cloud.state : 'loading', b = (a, t, c) => '<button class="btn ' + (c || '') + '" type="button" data-cloud="' + a + '">' + t + '</button>', lost = '<h1>No connection</h1><p>Dream100 needs a connection to open here the first time.</p><button class="btn go" type="button" data-do="reload">Try again</button>';
     for (const d of document.querySelectorAll('dialog[open]')) if (!shared) d.close();
     $('gate').innerHTML = '<div class="gatebox"><div class="brand">Dream100</div>' + (shared ? st === 'denied' || S.cloud.ready
-      ? '<h1>This account doesn\u2019t have access</h1><p>You\u2019re signed in as ' + esc(shared.email) + '. If you\u2019re on the team, ask your manager to add you.</p>' + b('out', 'Use a different account', 'go') + (location.hash === '#setup' ? '<h2>First-time setup</h2>' + (S.localCopy().biz.some(x => x.space !== 'sample') ? b('up', 'Share the list on this device') : '<button class="btn" type="button" data-do="import">Load a Dream100 file</button>') + '<button class="btn" type="button" data-do="newspace">Start an empty location</button>' : '')
+      ? (st === 'denied' ? '<h1>This account doesn\u2019t have access</h1><p>You\u2019re signed in as ' + esc(shared.email) + '.</p>' : '<h1>Nothing is shared yet</h1><p>You\u2019re signed in as ' + esc(shared.email) + '. The list shows up here once a manager shares it.</p>') + b('out', 'Use a different account', 'go') + (location.hash === '#setup' ? '<h2>First-time setup</h2>' + (S.localCopy().biz.some(x => x.space !== 'sample') ? b('up', 'Share the list on this device') : '<button class="btn" type="button" data-do="import">Load a Dream100 file</button>') + '<button class="btn" type="button" data-do="newspace">Start an empty location</button>' : '')
       : st === 'offline' ? lost : '<p role="status">Loading\u2026</p>'
       : st === 'loading' ? '<p role="status">Checking your sign-in\u2026</p>'
       : st === 'offline' ? lost
@@ -201,6 +201,10 @@
     if (coming()) h = '<div class="empty"><p role="status">Loading your businesses\u2026</p></div>';
     else if (!mine('biz').length) h = '<div class="empty"><h2>Start with your spreadsheet</h2><p>Bring in every business at once. Dream100 finds each address on the map and sorts them by city.</p><div class="row"><button class="btn go" data-do="import">' + I('up') + 'Import spreadsheet</button><button class="btn" data-do="newbiz">Add one by hand</button></div><button class="text" data-do="sample">Look around with sample stops first</button></div>';
     else {
+      const nextDay = upcoming()[0], isDay = dreamDays().includes(ui.date), checked = space().checked && space().checked.d === ui.date;
+      h += '<div class="sched"><button class="btn go" type="button" data-do="schedule">' + I('cal') + 'Schedule Dream100</button>' + (nextDay ? '<p>Next: ' + (nextDay === ui.date ? '<b>' + (nextDay === today() ? 'today' : niceDate(nextDay)) + '</b>' : '<button class="text" type="button" data-goto="' + nextDay + '">' + (nextDay === today() ? 'today' : niceDate(nextDay)) + '</button>') + '</p>' : '') + '</div>';
+      if (isDay && !checked && ui.date > today()) h += '<div class="notice">Dream100 is scheduled for this day. Every business gets checked that morning.</div>';
+      if (isDay && !checked && ui.date === today() && nowMin() > 480) h += '<div class="notice red">Today\u2019s business check hasn\u2019t come in. Ask Claude to run it now.</div>';
       h += '<div class="tools"><button class="btn small" data-do="addstop">' + I('plus') + 'Add a stop</button>' + (total ? '<button class="btn small" data-do="whole">Send route to maps</button>' : '') + seg() + '</div>';
       h += checkNote();
       if (hol) h += '<div class="notice">' + esc(hol) + '. Regular hours are shown, so call ahead: many places change them.</div>';
@@ -267,8 +271,41 @@
     if (how === 'no') n.checkNo = { s: c.s, a: c.a || '', d: today() };
     change(b.name + { gone: ' moved to Don\u2019t go', addr: ' has its new address', no: ' stays as it was' }[how], () => S.put('biz', n, true)); Geo.run();
   }
+  // ---------- Dream100 days ----------
+  const dayHere = () => { try { return new Date().toLocaleDateString('en-CA', { timeZone: space().tz || undefined }); } catch (e) { return today(); } };
+  const dreamDays = () => ((space() || {}).days || []).slice().sort(), upcoming = () => dreamDays().filter(d => d >= today());
+  function setDay(d, on) { const s = space(), keep = (s.days || []).filter(x => x !== d && x >= E.addDays(today(), -90)); S.put('spaces', Object.assign({}, s, { days: on ? keep.concat(d).sort() : keep, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || s.tz || '' })); }
+  function scheduleBox() {
+    let m = (ui.date > today() ? ui.date : today()).slice(0, 7);
+    dialog('Schedule Dream100', '<p>Tap a day to schedule it. Tap it again to take it off.</p><div class="calendar"></div><div data-up></div><p class="muted">Early that morning, around 6:30, every business gets looked up. Closed ones come off that day\u2019s route, and changes show at the top of the Route page.</p>', '<button class="btn main" type="submit">Done</button>', ({ d, q, close }) => {
+      const draw = focus => {
+        const [y, mo] = m.split('-').map(Number), first = new Date(y, mo - 1, 1), n = new Date(y, mo, 0).getDate(), on = new Set(dreamDays()), T = today(), past = m <= T.slice(0, 7);
+        q('.calendar').innerHTML = '<div class="calhead"><button class="icon" type="button" data-mon="-1" aria-label="Month before"' + (past ? ' disabled' : '') + '>' + I('left') + '</button><h3 aria-live="polite">' + first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) + '</h3><button class="icon" type="button" data-mon="1" aria-label="Month after">' + I('right') + '</button></div><div class="calgrid">' + ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => '<span aria-hidden="true">' + x + '</span>').join('') + '<i style="grid-column:span ' + (first.getDay() || 1) + '"' + (first.getDay() ? '' : ' hidden') + '></i>' + Array.from({ length: n }, (_, i) => { const k = m + '-' + String(i + 1).padStart(2, '0'); return '<button type="button" data-d="' + k + '" aria-pressed="' + on.has(k) + '" aria-label="' + niceDate(k, { weekday: 'long', month: 'long', day: 'numeric' }) + '"' + (k < T ? ' disabled' : '') + (k === T ? ' class="now"' : '') + '>' + (i + 1) + '</button>'; }).join('') + '</div>';
+        const U = upcoming(), late = U.includes(T) && !(space().checked && space().checked.d === T) && nowMin() > 400;
+        q('[data-up]').innerHTML = (U.length ? '<h3>Scheduled</h3><ul class="plainlist">' + U.map(k => '<li><span class="grow"><b>' + niceDate(k, { weekday: 'long', month: 'short', day: 'numeric' }) + '</b>' + (k === T ? ' (today)' : '') + (E.holiday(k) ? ' <span class="tag">' + esc(E.holiday(k)) + '</span>' : '') + '</span><button class="text" type="button" data-open="' + k + '">See route</button><button class="text bad" type="button" data-drop="' + k + '" aria-label="Take off ' + niceDate(k) + '">Take off</button></li>').join('') + '</ul>' : '') + (late ? '<p class="warn">This morning\u2019s check time has already passed. For today, ask Claude to run it now.</p>' : '');
+        if (focus) { const f = q('[data-d="' + focus + '"]'); if (f) f.focus(); }
+      }; draw();
+      d.addEventListener('click', e => { const x = e.target.closest('[data-mon],[data-d],[data-open],[data-drop]'); if (!x || x.disabled) return; const a = x.dataset;
+        if (a.mon) { const [y, mo] = m.split('-').map(Number), z = new Date(y, mo - 1 + +a.mon, 1); m = E.isoDate(z).slice(0, 7); draw(); q('[data-mon="' + a.mon + '"]').focus(); }
+        else if (a.d) { const on = !dreamDays().includes(a.d); setDay(a.d, on); draw(a.d); }
+        else if (a.drop) { setDay(a.drop, false); draw(); }
+        else { close(); ui.tab = 'day'; ui.date = a.open; paint(); plan(); scrollTo(0, 0); } });
+      d._submit = close;
+    });
+  }
+  // The page the morning check opens (#runcheck). It says in plain words whether there is anything to do today.
+  let ran = false;
+  function runCheck() {
+    if (ran || location.hash !== '#runcheck' || locked() || !space() || coming() || !mine('biz').length) return; ran = true;
+    const T = dayHere(), s = space(), on = (s.days || []).includes(T), done = s.checked && s.checked.d === T; S.put('spaces', Object.assign({}, s, { helper: new Date().toISOString() }), true);
+    if (on && !done) return checkBox('RUN THE CHECK. Dream100 is scheduled for today, ' + T + '.');
+    dialog('Business check', '<p><strong>' + (on ? 'ALREADY DONE. Today\u2019s check, ' + T + ', was saved.' : 'NOTHING TO DO. Dream100 is not scheduled for today, ' + T + '.') + '</strong></p>', '', () => {});
+  }
+  const helperText = s => { const t = s.helper && new Date(s.helper); return !t ? 'The morning check hasn\u2019t looked in yet.' : 'The morning check last looked in ' + t.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '.'; };
+
   // Results come in one line per business: id | open, closed, temporarily closed, closed today, moved, unknown or note | detail | new address
   function takeResults(text) {
+    const T = dayHere();
     const kind = t => /^note$/i.test(t) ? 'note' : /today/i.test(t) ? 'today' : /temp|for now/i.test(t) ? 'temp' : /moved/i.test(t) ? 'moved' : /closed/i.test(t) ? 'closed' : /^open/i.test(t) ? 'open' : ''; let n = 0, news = 0, notes = 0, odd = 0;
     S.act(() => {
       for (const line of String(text).split('\n')) {
@@ -276,16 +313,16 @@
         if (s === 'note') { S.put('biz', Object.assign({}, b, { main: (p[2] || '').slice(0, 160) }), true); notes++; continue; }
         if (!s) continue; n++;
         if (s === 'open') { if (b.check) S.put('biz', Object.assign({}, b, { check: null }), true); continue; }
-        const was = b.checkNo, same = was && was.s === s && norm(was.a) === norm(p[3]) && E.addDays(was.d, 60) > today(); if (same || (s === 'moved' && p[3] && E.addrKey(p[3]) === E.addrKey(b.address))) continue;
-        if (!b.check || b.check.s !== s || norm(b.check.a) !== norm(p[3]) || s === 'today') S.put('biz', Object.assign({}, b, { check: { d: today(), s, t: (p[2] || '').slice(0, 200), a: p[3] || '' } }), true); news++;
+        const was = b.checkNo, same = was && was.s === s && norm(was.a) === norm(p[3]) && E.addDays(was.d, 60) > T; if (same || (s === 'moved' && p[3] && E.addrKey(p[3]) === E.addrKey(b.address))) continue;
+        if (!b.check || b.check.s !== s || norm(b.check.a) !== norm(p[3]) || s === 'today') S.put('biz', Object.assign({}, b, { check: { d: T, s, t: (p[2] || '').slice(0, 200), a: p[3] || '' } }), true); news++;
       }
-      if (n) S.put('spaces', Object.assign({}, space(), { checked: { d: today(), n } }), true);
+      if (n) S.put('spaces', Object.assign({}, space(), { checked: { d: T, n } }), true);
     });
     return { n, news, notes, odd };
   }
-  function checkBox() {
+  function checkBox(say) {
     const L = mine('biz').filter(b => !noGo(b)).sort(byName);
-    dialog('Business check', '<label class="fld">Businesses to look up (' + L.length + ')<textarea id="f-tocheck" readonly rows="6">' + L.map(b => [b.id, b.name, b.address, b.phone].map(x => String(x || '').replace(/[|\n]/g, ' ')).join(' | ')).map(esc).join('\n') + '</textarea></label><label class="fld">Results<small>One per line: id | open, closed, temporarily closed, closed today or moved | what was found | new address</small><textarea id="f-results" rows="6"></textarea></label>', '<button class="btn main" type="submit">Save results</button>', ({ d, q, close }) => {
+    dialog('Business check', (typeof say === 'string' ? '<p><strong>' + esc(say) + '</strong></p>' : '') + '<label class="fld">Businesses to look up (' + L.length + ')<textarea id="f-tocheck" readonly rows="6">' + L.map(b => [b.id, b.name, b.address, b.phone].map(x => String(x || '').replace(/[|\n]/g, ' ')).join(' | ')).map(esc).join('\n') + '</textarea></label><label class="fld">Results<small>One per line: id | open, closed, temporarily closed, closed today or moved | what was found | new address</small><textarea id="f-results" rows="6"></textarea></label>', '<button class="btn main" type="submit">Save results</button>', ({ d, q, close }) => {
       d._submit = () => { const r = takeResults(q('#f-results').value); if (!r.n && !r.notes) return toast('No results found in that text'); close(); toast([r.n && r.n + ' checked', r.n && plural(r.news, 'change'), r.notes && plural(r.notes, 'note') + ' saved', r.odd && plural(r.odd, 'line') + ' skipped'].filter(Boolean).join(', ')); };
     });
   }
@@ -437,7 +474,7 @@
   function paintSet() {
     const s = space(), c = S.cloud;
     put($('v-set'), '<h1>Settings</h1><div class="lists"><div class="panel"><h2>' + esc(s.name) + '</h2><p><strong>Start from:</strong> ' + (s.start ? esc((s.start.label ? s.start.label + ', ' : '') + s.start.address) : 'Not set') + '</p><p>Leave at ' + E.clock(E.toMin(s.leave)) + ', ' + s.stay + ' min per stop, ' + (s.back === false ? 'finish at the last stop' : 'return to start') + '</p><div class="row"><button class="btn small" data-do="editspace">Edit location</button><button class="btn small" data-do="newspace">' + I('plus') + 'Add location</button></div><p class="muted">Each location keeps its own businesses, lists and visits.</p></div>'
-      + '<div class="panel"><h2>Business check</h2><p>' + (s.checked ? 'Last checked ' + longDate(s.checked.d) + ': ' + s.checked.n + ' looked up, ' + (found().length ? plural(found().length, 'change') + ' to look at on the Route page.' : 'no open changes.') : 'Not run yet.') + '</p><p class="muted">Looks up whether each business is still open and at the same address. Closed ones come off the route by themselves.</p><div class="row"><button class="btn small" type="button" data-do="check">Enter check results</button></div></div>'
+      + '<div class="panel"><h2>Business check</h2><p>' + (s.checked ? 'Last checked ' + longDate(s.checked.d) + ': ' + s.checked.n + ' looked up, ' + (found().length ? plural(found().length, 'change') + ' to look at on the Route page.' : 'no open changes.') : 'Not run yet.') + '</p><p class="muted">Looks up whether each business is still open and at the same address. Closed ones come off the route by themselves. It runs on the days you schedule. ' + helperText(s) + '</p><div class="row"><button class="btn small go" type="button" data-do="schedule">Schedule Dream100</button><button class="btn small" type="button" data-do="check">Enter check results</button></div></div>'
       + (manager() ? '<div class="panel"><h2>Route recording</h2><label class="check"><input type="checkbox" id="trackon"' + (s.track === false ? '' : ' checked') + '>Record the route during a round</label><p class="muted">Runs only between Start round and End round, and whoever is driving sees a notice the whole time. Managers see the result under Visits. A phone only shares its location while Dream100 is on screen, so check-offs always save the place and time too.</p></div>' : '')
       + '<div class="panel"><h2>Directions open in</h2><div>' + seg() + '</div><p class="muted">Switch any time. Both show live traffic once you\u2019re driving; times in Dream100 are normal driving times without traffic.</p></div>'
       + '<div class="panel"><h2>Your data</h2><div class="row"><button class="btn small" data-do="import">Import or load a list</button><button class="btn small" data-do="csv">Export spreadsheet</button><button class="btn small" data-do="backup">Save backup</button><button class="btn small" data-do="restore">Restore backup</button></div></div>'
@@ -766,7 +803,7 @@
 
   const DO = {
     search: searchBox,
-    reload: () => location.reload(), check: checkBox, newbiz: () => openBiz(), import: importBox, sample: () => { ui.date = window.D100_SAMPLE.load(S) || ui.date; paint(); plan(); scrollTo(0, 0); }, addstop: addStop, whole: wholeRoute, showall: () => edit(r => { r.max = 0; r.skip = []; Object.assign(r, pick(r, true) || {}); }), start: () => startBox(false), newlist: () => listBox(), names: findNames, onmap: () => { ui.tab = 'day'; ui.big = true; S.setPref('near', true); paint(); nearby(); scrollTo(0, 0); }, begin, endround: endRound, resume: () => { Track.begin(run()); paint(); }, others: () => edit(r => { const m = model(); r.skip = [...new Set(r.skip.concat(m.stops.filter(b => !r.marks[b.id]).map(b => b.id)))]; Object.assign(r, pick(r, true) || {}); }), allruns: () => { ui.allRuns = true; paint(); }, retry: () => { Drive.retry(); pathFor = ''; plan(true); }, geo: () => Geo.run(),
+    reload: () => location.reload(), check: () => checkBox(), schedule: scheduleBox, newbiz: () => openBiz(), import: importBox, sample: () => { ui.date = window.D100_SAMPLE.load(S) || ui.date; paint(); plan(); scrollTo(0, 0); }, addstop: addStop, whole: wholeRoute, showall: () => edit(r => { r.max = 0; r.skip = []; Object.assign(r, pick(r, true) || {}); }), start: () => startBox(false), newlist: () => listBox(), names: findNames, onmap: () => { ui.tab = 'day'; ui.big = true; S.setPref('near', true); paint(); nearby(); scrollTo(0, 0); }, begin, endround: endRound, resume: () => { Track.begin(run()); paint(); }, others: () => edit(r => { const m = model(); r.skip = [...new Set(r.skip.concat(m.stops.filter(b => !r.marks[b.id]).map(b => b.id)))]; Object.assign(r, pick(r, true) || {}); }), allruns: () => { ui.allRuns = true; paint(); }, retry: () => { Drive.retry(); pathFor = ''; plan(true); }, geo: () => Geo.run(),
     editspace: () => startBox(true, space(), 'Edit location'), newspace: () => startBox(true, { id: S.uid(), name: '', start: null, stay: 10, leave: '09:00', back: true }, 'New location'), restore: restoreBox,
     backup: () => saveFile('dream100-backup-' + today() + '.json', JSON.stringify(Object.assign({ app: 'dream100' }, S.data)), 'application/json'),
     csv: () => saveFile('dream100-businesses.csv', '\ufeff' + E.toCsv([['Business name', 'Address', 'City', 'List', 'Type', 'Phone', 'Contact', 'Website', 'Hours', 'Hours source', 'Treat boxes', 'Refers us', "Don't go", 'Why', 'Last visit', 'Good to know', 'Latest note']].concat(mine('biz').sort(byName).map(b => [b.name, b.address, cityOf(b), shelf(b) === 'no' ? "Don't go" : MOOD[shelf(b)], b.type, b.phone, b.contact, b.website, E.hoursText(b.hours), b.hoursSource, boxes(b), b.refers ? 'yes' : '', b.avoid ? 'yes' : '', b.avoidWhy, lastVisit(b.id), b.notes, (diary(b).find(x => x.t) || {}).t || '']))), 'text/csv')
@@ -817,7 +854,7 @@
     if (document.hidden || DEMO || !/^https/.test(location.protocol) || Date.now() - looked < 6e5) return; looked = Date.now();
     try { const now = stamp(await (await fetch('index.html', { cache: 'no-store' })).text()), here = stamp(document.documentElement.innerHTML); if (now && here && now !== here && !document.querySelector('dialog[open]') && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) location.reload(); } catch (e) {}
   });
-  S.on(() => { paint(); plan(); });
+  S.on(() => { paint(); plan(); runCheck(); });
   window.App = { ui, plan, Geo, toast, model, run, nearList, map: () => map };
   if (window.D100_BOOT) window.D100_BOOT(S, ui);
   // Clean up after older versions and rough imports, on this device's own copy
