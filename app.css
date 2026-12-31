@@ -170,6 +170,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:rgba
  .board{grid-template-columns:repeat(25,minmax(0,1fr));gap:4px}
  .toast{bottom:28px}
 }
+.team li{flex-wrap:wrap}.team .grow{flex:1 1 230px;min-width:0;overflow-wrap:anywhere}
 @media(min-width:900px) and (max-width:1140px){.tabs{gap:2px;flex:none}.tabs svg{display:none}.tabs button{padding:0 11px;flex:none}.top{gap:14px}}
 @media(min-width:900px){.maptools .bigger{display:inline-flex}.placecard{inset-inline:14px auto;width:420px;bottom:34px}}
 @media(max-width:380px){.mark{padding-inline-end:4px}.road>li{grid-template-columns:56px minmax(0,1fr)}.rail{margin-inline-start:10px}}
