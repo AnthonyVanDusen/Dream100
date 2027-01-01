@@ -420,5 +420,32 @@
   // Tulsa on the west bank of the Arkansas River, from downtown's bend to Jenks. Checked against bridges and riverside addresses.
   const RIVER = [[36.1435, -96.0045], [36.129, -95.998], [36.1175, -95.9875], [36.0895, -95.9845], [36.061, -95.984], [36.0465, -95.975], [36.0235, -95.956], [35.98, -95.92]];
   function westTulsa(p) { if (p.lat > RIVER[0][0] || p.lat < RIVER[RIVER.length - 1][0]) return false; for (let i = 1; i < RIVER.length; i++) { const [a, x] = RIVER[i - 1], [b, y] = RIVER[i]; if (p.lat <= a && p.lat >= b) return p.lng < x + (y - x) * (a - p.lat) / (a - b); } return false; }
-  root.Engine = { westTulsa, CITIES, digits, phoneLike, fmtPhone, looksAddress, badName, cityOf, addrKey, nameKey, pairUp, mergeBiz, pickDay, toLine, audit, sniff, DAYS, DAY_NAMES, isoDate, fromIso, addDays, dow, holiday, clock, toMin, toHHMM, span, miles, parseHours, spansText, hoursText, hoursOn, fit, haversine, estimate, order, spot, goLink, routeLinks, parseDelimited, match, findHead, shortDate, FIELDS, guessColumns, rowsToBusinesses, looksAvoid, toCsv };
+  /* Share stops out between k drivers: even numbers, each part in one area. Tries many straight cuts and pie slices from the start
+     and keeps the one where the longest drive is shortest. Same input, same answer. */
+  function split(P, k, start) {
+    const n = P.length; if (k < 2 || n < 2) return [P.slice()].concat(Array.from({ length: Math.max(0, k - 1) }, () => []));
+    const B = P.slice().sort((a, b) => a.id < b.id ? -1 : 1), kx = Math.cos((start || B[0]).lat * Math.PI / 180), c = start || { lat: B.reduce((s, b) => s + b.lat, 0) / n, lng: B.reduce((s, b) => s + b.lng, 0) / n };
+    const tour = L => { const left = L.slice(); let p = c, t = 0; while (left.length) { let j = 0, low = Infinity; left.forEach((b, i) => { const d = haversine(p, b); if (d < low) { low = d; j = i; } }); t += low; p = left.splice(j, 1)[0]; } return t + haversine(p, c); };
+    const cutUp = L => Array.from({ length: k }, (_, i) => L.slice(Math.round(i * n / k), Math.round((i + 1) * n / k)));
+    let best = null, low = Infinity; const score = parts => { const T = parts.map(tour), s = Math.max(...T) + 0.25 * T.reduce((a, b) => a + b, 0); if (s < low - 1e-6) { low = s; best = parts; } };
+    for (let a = 0; a < 24; a++) { const t = a * Math.PI / 24, x = Math.cos(t) * kx, y = Math.sin(t); score(cutUp(B.map(b => [b.lng * x + b.lat * y, b]).sort((p, q) => p[0] - q[0]).map(z => z[1]))); }
+    const round = B.map(b => [Math.atan2(b.lat - c.lat, (b.lng - c.lng) * kx), b]).sort((p, q) => p[0] - q[0]).map(z => z[1]), step = Math.max(1, Math.floor(n / 36));
+    for (let i = 0; i < n; i += step) score(cutUp(round.slice(i).concat(round.slice(0, i))));
+    return best;
+  }
+  // What a main note asks for. Only clauses that ask for something count, so "they already have cards out" adds nothing.
+  const NUMS = { a: 1, an: 1, one: 1, two: 2, both: 0, three: 3, four: 4, five: 5, six: 6 };
+  const ITEMS = [['treat', /\b(?:treat boxe?s?|boxe?s? of treats?|treats?)\b/i], ['cookie', /\bcookies?\b/i], ['flyer', /\bfl[yi]ers?\b/i], ['card', /\b(?:business )?cards?\b/i], ['book', /\b(?:potty )?books?\b/i]];
+  function wants(note) {
+    const out = {};
+    for (const c of String(note || '').replace(/(\S+)(\s+)(?=(?:they|take|bring|drop|leave|needs?|wants?)\b)/gi, (m, w, gap) => /(?:n['\u2019]?t|^not|^no|^never|^to)$/i.test(w) ? m : w + '; ').split(/[.!;,\n]+|\band\b|\bplus\b|&/i).reduce((A, x) => { // "bring cookies, cards and flyers": the asking word carries over to the bare items after it
+      const t = x.trim(); if (!t) return A; const bare = ITEMS.reduce((s, i) => s.replace(new RegExp(i[1].source, 'gi'), ''), t).replace(/\b(?:\d+|an?|one|two|both|three|four|five|six|dozen|extra|more|some|the|our|also|lots|of)\b/gi, '').trim() === '';
+      const no = /\b(?:don['\u2019]?t|do not|doesn['\u2019]?t|didn['\u2019]?t|no|not|never|without|already|had|have|has|gave|left|took|brought|dropped)\b/i.test(t), ask = /\b(?:bring|take|drop|leave|give|need|needs|want|wants|extra|more|ask(?:ed|s)? for|love|loves)\b/i.test(t);
+      A.push({ t, ok: !no && (ask || (bare && (!A.length || A[A.length - 1].ok || A[A.length - 1].plain))), plain: bare }); return A; }, [])) {
+      if (!c.ok) continue;
+      for (const [k, re] of ITEMS) { const m = re.exec(c.t); if (!m) continue; const before = c.t.slice(0, m.index), q = before.match(/(\d+|\b(?:an?|one|two|three|four|five|six))?\s*(dozen)?\s+(?:extra |more |big |small )?$/i) || [], n = (q[1] ? +q[1] || NUMS[q[1].toLowerCase()] || 0 : q[2] ? 1 : 0) * (q[2] ? 12 : 1); out[k] = { n: Math.max(n, (out[k] || {}).n || 0), x: /\b(?:extra|more|lots)\b/i.test(before) || !!(out[k] || {}).x }; }
+    }
+    return out;
+  }
+  root.Engine = { split, wants, westTulsa, CITIES, digits, phoneLike, fmtPhone, looksAddress, badName, cityOf, addrKey, nameKey, pairUp, mergeBiz, pickDay, toLine, audit, sniff, DAYS, DAY_NAMES, isoDate, fromIso, addDays, dow, holiday, clock, toMin, toHHMM, span, miles, parseHours, spansText, hoursText, hoursOn, fit, haversine, estimate, order, spot, goLink, routeLinks, parseDelimited, match, findHead, shortDate, FIELDS, guessColumns, rowsToBusinesses, looksAvoid, toCsv };
 })(typeof window === 'undefined' ? globalThis : window);
