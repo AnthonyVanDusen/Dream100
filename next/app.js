@@ -486,7 +486,7 @@
   }
   // Our businesses as the map knows them: kept until one of them changes, since this runs on every move of the map
   const MAP = window.Atlas; let seenKey = '', seenTwins = new Set(), seenNear = null;
-  const same = () => { const k = mine('biz').map(b => b.id + b.lat + b.lng + b.phone + b.name + b.address).join('|') + Near.list().length + (MAP && MAP.ready()); if (k !== seenKey) { seenKey = k; seenNear = null; seenTwins = MAP && MAP.ready() ? MAP.twins(mine('biz')) : new Set(); } };
+  const same = () => { const k = mine('biz').map(b => b.id + b.lat + b.lng + b.phone + b.name + b.address).join('|') + JSON.stringify(startAt()) + Near.list().length + (MAP && MAP.ready()); if (k !== seenKey) { seenKey = k; seenNear = null; seenTwins = MAP && MAP.ready() ? MAP.twins(mine('biz').concat(startAt() ? [Object.assign({ name: startAt().label || '', phone: '' }, startAt())] : [])) : new Set(); } };
   const ownOf = g => { const t = E.digits(g.phone), k = g.name && !g.corner && !g.street && !g.town ? E.nameKey(g.name) : '', a = /^\d/.test(g.address || '') ? E.addrKey(g.address) : ''; return mine('biz').find(b => (t && E.digits(b.phone) === t) || (k && E.nameKey(b.name) === k && (!hasPin(b) || E.haversine(b, g) < 900)) || (a && E.addrKey(b.address) === a && (!g.name || g.pet))); };
   // Pet businesses on the map that aren't on the list yet
   function nearList() {
