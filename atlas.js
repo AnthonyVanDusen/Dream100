@@ -2,7 +2,7 @@
    Places: Overture Maps Foundation. Addresses: US DOT National Address Database. Streets: OpenStreetMap contributors. */
 (function () {
   'use strict';
-  const E = window.Engine, V = '2026-12-16e', BOX = { s: 35.55, n: 36.8, w: -96.62, e: -95.12 }, MI = 1609.34;
+  const E = window.Engine, V = '2026-12-16f', BOX = { s: 35.55, n: 36.8, w: -96.62, e: -95.12 }, MI = 1609.34;
   const has = p => !!p && p.lat > BOX.s && p.lat < BOX.n && p.lng > BOX.w && p.lng < BOX.e, far = (a, b, c, d) => { const y = (a - c) * 111195, x = (b - d) * 89800; return Math.sqrt(y * y + x * x); };
   let P = null, A = null, C = null; const got = {};
   const file = n => fetch('atlas/' + n + '.json?v=' + V).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
