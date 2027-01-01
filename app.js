@@ -487,7 +487,8 @@
   // Our businesses as the map knows them: kept until one of them changes, since this runs on every move of the map
   const MAP = window.Atlas; let seenKey = '', seenTwins = new Set(), seenNear = null;
   const same = () => { const k = mine('biz').map(b => b.id + b.lat + b.lng + b.phone + b.name + b.address).join('|') + JSON.stringify(startAt()) + Near.list().length + (MAP && MAP.ready()); if (k !== seenKey) { seenKey = k; seenNear = null; seenTwins = MAP && MAP.ready() ? MAP.twins(mine('biz').concat(startAt() ? [Object.assign({ name: startAt().label || '', phone: '' }, startAt())] : [])) : new Set(); } };
-  const ownOf = g => { const t = E.digits(g.phone), k = g.name && !g.corner && !g.street && !g.town ? E.nameKey(g.name) : '', a = /^\d/.test(g.address || '') ? E.addrKey(g.address) : ''; return mine('biz').find(b => (t && E.digits(b.phone) === t) || (k && E.nameKey(b.name) === k && (!hasPin(b) || E.haversine(b, g) < 900)) || (a && E.addrKey(b.address) === a && (!g.name || g.pet))); };
+  const keyed = new Map(), once = (f, v) => { const m = keyed.get(f) || keyed.set(f, new Map()).get(f); let r = m.get(v); if (r === undefined) m.set(v, r = f(v)); return r; };
+  const ownOf = g => { const t = E.digits(g.phone), k = g.name && !g.corner && !g.street && !g.town ? E.nameKey(g.name) : '', a = /^\d/.test(g.address || '') ? E.addrKey(g.address) : ''; return mine('biz').find(b => (t && E.digits(b.phone) === t) || (k && once(E.nameKey, b.name) === k && (!hasPin(b) || E.haversine(b, g) < 900)) || (a && once(E.addrKey, b.address) === a && (!g.name || g.pet))); };
   // Pet businesses on the map that aren't on the list yet
   function nearList() {
     if (S.prefs.near === false) return []; same(); if (seenNear) return seenNear; const all = mine('biz'), pins = all.filter(hasPin), tel = new Set(all.map(b => E.digits(b.phone)).filter(Boolean));
@@ -521,7 +522,7 @@
   const miles = m => m == null ? '' : m < 0.1 ? 'here' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' mi', lineOf = g => [g.type, g.address].filter(Boolean).map(esc).join(' \u00b7 ');
   // Names and addresses that fit what was typed: ours first, then everything on the map, closest first
   function lookFor(t, from, max) {
-    const r = MAP.search(t, from, max), used = new Set(), list = r.list.map(g => { const o = ownOf(g); if (o && used.has(o.id)) return null; if (o) used.add(o.id); return Object.assign({}, g, { own: o || null, name: o ? o.name : g.name, address: o && o.address || g.address, lat: o && hasPin(o) ? o.lat : g.lat, lng: o && hasPin(o) ? o.lng : g.lng }); }).filter(Boolean);
+    const r = MAP.search(t, from, max), used = new Set(), list = r.list.map(g => { const o = ownOf(g); if (o && used.has(o.id)) return null; if (o) used.add(o.id); return Object.assign({}, g, { own: o || null, name: o ? o.name : g.name, address: o && o.address || g.address, lat: o && hasPin(o) ? o.lat : g.lat, lng: o && hasPin(o) ? o.lng : g.lng, mi: o && hasPin(o) && from ? E.haversine(o, from) / 1609.34 : g.mi }); }).filter(Boolean);
     const more = mine('biz').filter(b => hasPin(b) && !used.has(b.id)).map(b => [E.match(t, Object.assign({}, b, { notes: '', log: [] }), ''), b]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).slice(0, 4).map(([, b]) => ({ own: b, id: b.id, name: b.name, type: b.type, address: b.address, lat: b.lat, lng: b.lng, mi: from ? E.haversine(b, from) / 1609.34 : null }));
     return { list: more.concat(list), total: r.total + more.length };
   }
@@ -538,7 +539,7 @@
     const q = finds.q; if (q.length < 2) { Object.assign(finds, { list: [], pins: [], total: 0 }); drawFind(); if (map && map.ready) paintDay(); return; }
     if (!MAP.ready() || !MAP.numbersReady()) { finds.busy = true; drawFind(); try { await MAP.all(); } catch (e) { finds.busy = false; finds.down = true; return drawFind(); } finds.busy = false; finds.down = false; if (finds.q !== q) return; }
     const s = startAt(), a = map && map.area(), c = a && { lat: (a.s + a.n) / 2, lng: (a.w + a.e) / 2 }, away = c && a.z > 11.4 && MAP.has(c) && (!s || E.haversine(c, s) > 9000); finds.away = !!away;
-    const r = lookFor(q, away ? c : s, 90); finds.list = r.list; finds.total = r.total; finds.pins = r.list.slice(0, finds.max).filter(g => !g.town && !g.street); drawFind(); if (map) paintDay();
+    const r = lookFor(q, away ? c : s, 260); finds.list = r.list; finds.total = r.total; finds.pins = r.list.filter(g => !g.town && !g.street); drawFind(); if (map) paintDay();
   }
   function drawFind() {
     const box = $('mqlist'), x = $('mapfind').querySelector('[data-mfx]'), L = finds.list, s = startAt(); x.hidden = !$('mq').value; box.hidden = !finds.open || !finds.q; if (box.hidden) return;
