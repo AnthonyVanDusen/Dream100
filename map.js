@@ -70,6 +70,7 @@
         m.addSource('stops', { type: 'geojson', data: fc }); if (text) m.addLayer({ id: 'stops', type: 'symbol', source: 'stops', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 1.5], 'text-max-width': 9 }, paint: { 'text-color': '#121212', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
         m.addSource('found', { type: 'geojson', data: fc }); m.addLayer({ id: 'found', type: 'circle', source: 'found', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 6, 14, 9], 'circle-color': '#d3202f', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.4 } });
         if (text) m.addLayer({ id: 'found-name', type: 'symbol', source: 'found', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.95, 'text-justify': 'auto', 'text-max-width': 10, 'text-optional': true }, paint: { 'text-color': '#9a0f1c', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+        if (this.box.clientWidth < 640) { const c = b.querySelector('.maplibregl-ctrl-attrib'); if (c) { c.classList.remove('maplibregl-compact-show'); c.removeAttribute('open'); } } // the credits fold to an (i) where they would cover a small map
         this.ready = true; this.setMode(this.mode); this.paint(); this.local(); if (this.opt.onReady) this.opt.onReady();
       });
       if (this.opt.onPlace) {
@@ -130,7 +131,7 @@
     bounds() { let a = this.view.pins.filter(p => !p.gone); if (!a.length) a = (this.view.mine || []).concat(this.view.pins); if (!a.length) return null; const X = a.map(p => p.lng), Y = a.map(p => p.lat); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }
     fit() {
       const b = this.bounds();
-      if (this.live) { if (b) this.live.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 46, maxZoom: this.opt.onPick ? 16.5 : 14, animate: this.ready && !still(), duration: 500 }); }
+      if (this.live) { if (b) this.live.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 46, maxZoom: this.opt.onPick ? 15.6 : 14, animate: this.ready && !still(), duration: 500 }); }
       else if (this.plain) {
         const r = this.box.getBoundingClientRect(), P = this.plain; if (!r.width) return;
         if (b) { const w = Math.max(wx(b[2]) - wx(b[0]), 2e-5), h = Math.max(wy(b[1]) - wy(b[3]), 2e-5); P.s = Math.min((r.width - 92) / w, (r.height - 92) / h, 256 * 2 ** 15); P.x = (wx(b[0]) + wx(b[2])) / 2; P.y = (wy(b[1]) + wy(b[3])) / 2; }
