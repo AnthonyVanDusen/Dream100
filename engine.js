@@ -439,11 +439,11 @@
   function wants(note) {
     const out = {};
     for (const c of String(note || '').replace(/(\S+)(\s+)(?=(?:they|take|bring|drop|leave|needs?|wants?)\b)/gi, (m, w, gap) => /(?:n['\u2019]?t|^not|^no|^never|^to)$/i.test(w) ? m : w + '; ').split(/[.!;,\n]+|\band\b|\bplus\b|&/i).reduce((A, x) => { // "bring cookies, cards and flyers": the asking word carries over to the bare items after it
-      const t = x.trim(); if (!t) return A; const bare = ITEMS.reduce((s, i) => s.replace(new RegExp(i[1].source, 'gi'), ''), t).replace(/\b(?:\d+|an?|one|two|both|three|four|five|six|dozen|extra|more|some|the|our|also|lots|of)\b/gi, '').trim() === '';
+      const t = x.trim(); if (!t) return A; const bare = ITEMS.reduce((s, i) => s.replace(new RegExp(i[1].source, 'gi'), ''), t).replace(/\b(?:\d+|an?|one|two|both|three|four|five|six|dozen|extra|more|some|the|our|also|lots|of)\b/gi, '').replace(/[^a-z]/gi, '') === '';
       const no = /\b(?:don['\u2019]?t|do not|doesn['\u2019]?t|didn['\u2019]?t|no|not|never|without|already|had|have|has|gave|left|took|brought|dropped)\b/i.test(t), ask = /\b(?:bring|take|drop|leave|give|need|needs|want|wants|extra|more|ask(?:ed|s)? for|love|loves)\b/i.test(t);
-      A.push({ t, ok: !no && (ask || (bare && (!A.length || A[A.length - 1].ok || A[A.length - 1].plain))), plain: bare }); return A; }, [])) {
-      if (!c.ok) continue;
-      for (const [k, re] of ITEMS) { const m = re.exec(c.t); if (!m) continue; const before = c.t.slice(0, m.index), q = before.match(/(\d+|\b(?:an?|one|two|three|four|five|six))?\s*(dozen)?\s+(?:extra |more |big |small )?$/i) || [], n = (q[1] ? +q[1] || NUMS[q[1].toLowerCase()] || 0 : q[2] ? 1 : 0) * (q[2] ? 12 : 1); out[k] = { n: Math.max(n, (out[k] || {}).n || 0), x: /\b(?:extra|more|lots)\b/i.test(before) || !!(out[k] || {}).x }; }
+      A.push({ t, no, ok: !no && (ask || (bare && (!A.length || A[A.length - 1].ok || A[A.length - 1].plain))), plain: bare }); return A; }, [])) {
+      if (!c.ok) { if (!c.no && ITEMS.some(i => i[1].test(c.t))) out.miss = true; continue; } // mentioned, but not clearly asked for: somebody should read it
+      for (const [k, re] of ITEMS) { const m = re.exec(c.t); if (!m) continue; const before = c.t.slice(0, m.index), q = before.match(/(\d+\+?|\b(?:an?|one|two|three|four|five|six))?\s*(dozen)?\s+(?:extra |more |big |small )?$/i) || [], n = (q[1] ? parseInt(q[1], 10) || NUMS[q[1].toLowerCase()] || 0 : q[2] ? 1 : 0) * (q[2] ? 12 : 1); out[k] = { n: Math.max(n, (out[k] || {}).n || 0), up: /\+$/.test(q[1] || '') || !!(out[k] || {}).up, x: /\b(?:extra|more|lots)\b/i.test(before) || !!(out[k] || {}).x }; }
     }
     return out;
   }
