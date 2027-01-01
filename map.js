@@ -4,7 +4,18 @@
   const STYLE = 'https://tiles.openfreemap.org/styles/liberty', AERIAL = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}', el = (c, t) => { const e = document.createElement(t || 'div'); e.className = c; return e; };
   const wx = lng => (lng + 180) / 360, wy = lat => { const s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
   const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
-  let styleJson = null;
+  let styleJson = null, dotsJson = null;
+  // Street names the way signs write them: "East 41st Street" becomes "E 41st St", so a name fits on every block
+  const shortName = () => {
+    const v = k => ['var', k], ends = (k, w) => ['all', ['>', ['length', v(k)], w.length + 1], ['==', ['slice', v(k), -w.length - 1], ' ' + w]], less = (k, w) => ['slice', v(k), 0, ['-', ['length', v(k)], w.length + 1]], starts = (k, w) => ['all', ['==', ['slice', v(k), 0, w.length + 1], w + ' '], ['>', ['index-of', ' ', ['slice', v(k), w.length + 1]], 0]];
+    const SIDE = [['North', 'N'], ['South', 'S'], ['East', 'E'], ['West', 'W']], KIND = [['Street', 'St'], ['Avenue', 'Ave'], ['Road', 'Rd'], ['Drive', 'Dr'], ['Boulevard', 'Blvd'], ['Place', 'Pl'], ['Court', 'Ct'], ['Lane', 'Ln'], ['Circle', 'Cir'], ['Terrace', 'Ter'], ['Trail', 'Trl'], ['Parkway', 'Pkwy'], ['Highway', 'Hwy'], ['Expressway', 'Expy'], ['Turnpike', 'Tpke']];
+    return ['let', 'n', ['to-string', ['coalesce', ['get', 'name_en'], ['get', 'name'], '']],
+      ['let', 'a', ['case'].concat(...SIDE.map(([w, s]) => [starts('n', w), ['concat', s + ' ', ['slice', v('n'), w.length + 1]]]), [v('n')]),
+        ['let', 't', ['case'].concat(...SIDE.map(([w, s]) => [ends('a', w), ' ' + s]), ['']), 'b', ['case'].concat(...SIDE.map(([w]) => [ends('a', w), less('a', w)]), [v('a')]),
+          ['let', 'k', ['case'].concat(...KIND.map(([w, s]) => [ends('b', w), ' ' + s]), ['']), 'c', ['case'].concat(...KIND.map(([w]) => [ends('b', w), less('b', w)]), [v('b')]),
+            ['case', ['all', ['in', ['slice', v('a'), 1, 2], ['literal', [' ']]], ['!', ['in', ['slice', v('a'), 2, 3], ['literal', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']]]], ['!=', v('t'), '']], ['concat', v('c'), v('k')], ['all', ['in', ['slice', v('a'), 0, 2], ['literal', ['N ', 'S ']]], ['in', v('t'), ['literal', [' E', ' W']]], ['!=', v('k'), '']], ['concat', v('c'), v('t'), v('k')], ['concat', ['case'].concat(...SIDE.map(([w, s]) => [['all', ends('c', w), ['>', ['length', less('c', w)], 3]], ['concat', less('c', w), ' ' + s]]), [v('c')]), v('k'), ['case', ['all', ['in', ['slice', v('a'), 0, 2], ['literal', ['E ', 'W ']]], ['==', v('t'), ' S']], '', v('t')]]]]]]];
+  };
+  const GROUP = { pet: '#2a46a5', food: '#b4540a', shop: '#3f5fa8', stay: '#a0397f', health: '#b3261e', civic: '#4a5568', green: '#24723b', quiet: '#6b7280' }, RANKS = [[1, 12.6], [2, 13.6], [3, 14.6], [4, 15.4], [5, 16], [6, 16.8]];
   async function loadStyle() {
     if (styleJson) return styleJson;
     if (!window.maplibregl) throw new Error('no library');
@@ -32,8 +43,17 @@
         this.poi = L.filter(l => l['source-layer'] === 'poi' && l.type === 'symbol').map(l => l.id);
         const clutter = ['!', ['in', ['get', 'class'], ['literal', ['parking', 'bicycle_parking', 'bus', 'motorcycle_parking', 'charging_station', 'toilets', 'waste_basket', 'recycling', 'gate', 'lift_gate', 'bollard', 'picnic_site', 'swimming_pool', 'pitch', 'shelter', 'telephone', 'post_box', 'atm']]]];
         this.poi.forEach(id => { try { const f = m.getFilter(id); m.setFilter(id, f ? ['all', f, clutter] : clutter); if (/transit/.test(id)) return; m.setLayerZoomRange(id, 14, 24); m.setLayoutProperty(id, 'text-size', 13); m.setLayoutProperty(id, 'text-font', ['Noto Sans Regular']); m.setPaintProperty(id, 'text-color', '#3c4048'); m.setPaintProperty(id, 'text-halo-width', 1.6); m.setPaintProperty(id, 'text-halo-color', '#fff'); } catch (e) {} });
-        this.streets = L.filter(l => l['source-layer'] === 'transportation_name' && l.type === 'symbol' && !/shield/.test(l.id)).map(l => [l.id, (l.paint || {})['text-color'], (l.paint || {})['text-halo-color'], (l.paint || {})['text-halo-width']]);
-        this.flat = L.filter(l => l.type !== 'symbol' && l.type !== 'background').map(l => l.id);
+        for (const id of ['park', 'park_outline']) if (m.getLayer(id)) try { const f = m.getFilter(id), nm = ['to-string', ['coalesce', ['get', 'name:latin'], ['get', 'name_en'], ['get', 'name'], '']], no = ['all', ['!=', ['slice', nm, -7], ' Nation'], ['!=', ['slice', nm, -12], ' Reservation'], ['!', ['in', 'Tribe', nm]]]; m.setFilter(id, f ? ['all', f, no] : no); } catch (e) {} // a tribal boundary is not a park: it painted the whole city green
+        if (m.getLayer('building') && m.getLayer('building-3d')) try { m.setLayoutProperty('building-3d', 'visibility', 'none'); m.setLayerZoomRange('building', 13, 24); m.setPaintProperty('building', 'fill-color', '#e4dfd7'); m.setPaintProperty('building', 'fill-outline-color', '#cbc4b8'); } catch (e) {}
+        const nm = shortName(), lay = (id, o) => { for (const k in o) try { m.setLayoutProperty(id, k, o[k]); } catch (e) {} }, ink = (id, o) => { for (const k in o) try { m.setPaintProperty(id, k, o[k]); } catch (e) {} };
+        if (text) for (const [id, min, size, color, font] of [['highway-name-minor', 14, [14, 11, 15, 12.5, 17, 15], '#2f3440', 'Noto Sans Regular'], ['highway-name-major', 11.6, [11.6, 11, 14, 13.5, 17, 16], '#15181e', 'Noto Sans Bold']]) if (m.getLayer(id)) {
+          m.setLayerZoomRange(id, min, 24); lay(id, { 'text-field': nm, 'text-font': [font], 'text-size': ['interpolate', ['linear'], ['zoom']].concat(size), 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 13, 170, 16, 230], 'text-padding': 1, 'text-max-angle': 38, 'text-letter-spacing': 0.01 }); ink(id, { 'text-color': color, 'text-halo-color': '#fff', 'text-halo-width': 1.8, 'text-halo-blur': 0 });
+        }
+        if (m.getLayer('highway-name-major')) m.setFilter('highway-name-major', ['match', ['get', 'class'], ['primary', 'secondary', 'tertiary', 'trunk', 'motorway'], true, false]);
+        if (text && m.getLayer('highway-name-path')) { lay('highway-name-path', { 'text-field': nm, 'text-size': 11.5 }); m.setLayerZoomRange('highway-name-path', 16.5, 24); }
+        for (const id of ['highway-shield-us-interstate', 'road_shield_us']) if (m.getLayer(id)) lay(id, { 'icon-size': 1.15, 'text-size': 11, 'symbol-spacing': 260 });
+        this.streets = L.filter(l => l['source-layer'] === 'transportation_name' && l.type === 'symbol' && !/shield/.test(l.id)).map(l => [l.id].concat(['text-color', 'text-halo-color', 'text-halo-width'].map(k => m.getPaintProperty(l.id, k))));
+        this.flat = L.filter(l => l.type !== 'symbol' && l.type !== 'background' && l.id !== 'building-3d').map(l => l.id);
         m.addSource('aerial', { type: 'raster', tiles: [AERIAL], tileSize: 256, maxzoom: 16, attribution: 'Aerial photos: USGS' });
         m.addLayer({ id: 'aerial', type: 'raster', source: 'aerial', layout: { visibility: 'none' } }, firstName);
         const round = { 'line-cap': 'round', 'line-join': 'round' };
@@ -42,20 +62,47 @@
         m.addLayer({ id: 'road-a', type: 'line', source: 'road', layout: round, paint: { 'line-color': '#fff', 'line-width': 10 } });
         m.addLayer({ id: 'road-b', type: 'line', source: 'road', layout: round, paint: { 'line-color': '#121212', 'line-width': 7 } });
         m.addLayer({ id: 'road-c', type: 'line', source: 'road', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffdd2e', 'line-width': 1.8, 'line-dasharray': [3, 2.4] } });
+        if (text) this.addPlaces(m, L, fc);
         for (const [id, fill, ring] of [['near', '#ffffff', '#2a46a5'], ['mine', ['match', ['get', 'mood'], 'love', '#ffdd2e', 'like', '#fff3a8', 'no', '#c1121f', '#ffffff'], '#121212']]) {
-          m.addSource(id, { type: 'geojson', data: fc }); m.addLayer({ id, type: 'circle', source: id, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 4, 13, 7, 16, 10], 'circle-color': fill, 'circle-stroke-color': ring, 'circle-stroke-width': 2.2 } });
-          if (text) m.addLayer({ id: id + '-name', type: 'symbol', source: id, minzoom: id === 'near' ? 11.5 : 10.8, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 16, 15], 'text-anchor': 'top', 'text-offset': [0, 0.75], 'text-max-width': 9, 'text-optional': true }, paint: { 'text-color': id === 'near' ? '#223b90' : '#121212', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } });
+          m.addSource(id, { type: 'geojson', data: fc }); m.addLayer({ id, type: 'circle', source: id, minzoom: id === 'near' ? 11 : 0, paint: { 'circle-radius': id === 'near' ? ['interpolate', ['linear'], ['zoom'], 11, 2.6, 13, 5.5, 16, 9] : ['interpolate', ['linear'], ['zoom'], 9, 4, 13, 7, 16, 10], 'circle-color': fill, 'circle-stroke-color': ring, 'circle-stroke-width': 2.2 } });
+          if (text) m.addLayer({ id: id + '-name', type: 'symbol', source: id, minzoom: id === 'near' ? 12.6 : 10.8, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 16, 15], 'text-anchor': 'top', 'text-offset': [0, 0.75], 'text-max-width': 9, 'text-optional': true }, paint: { 'text-color': id === 'near' ? '#223b90' : '#121212', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } });
         }
         m.addSource('stops', { type: 'geojson', data: fc }); if (text) m.addLayer({ id: 'stops', type: 'symbol', source: 'stops', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 1.5], 'text-max-width': 9 }, paint: { 'text-color': '#121212', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
-        this.ready = true; this.setMode(this.mode); this.paint(); if (this.opt.onReady) this.opt.onReady();
+        m.addSource('found', { type: 'geojson', data: fc }); m.addLayer({ id: 'found', type: 'circle', source: 'found', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 6, 14, 9], 'circle-color': '#d3202f', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.4 } });
+        if (text) m.addLayer({ id: 'found-name', type: 'symbol', source: 'found', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.95, 'text-justify': 'auto', 'text-max-width': 10, 'text-optional': true }, paint: { 'text-color': '#9a0f1c', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+        this.ready = true; this.setMode(this.mode); this.paint(); this.local(); if (this.opt.onReady) this.opt.onReady();
       });
       if (this.opt.onPlace) {
-        const at = e => { const have = ['mine', 'mine-name', 'stops', 'near', 'near-name'].concat(this.poi || []).filter(id => m.getLayer(id)), p = e.point, g = 9; return this.ready ? m.queryRenderedFeatures([[p.x - g, p.y - g], [p.x + g, p.y + g]], { layers: have }).sort((a, b) => have.indexOf(a.layer.id) - have.indexOf(b.layer.id))[0] : null; };
-        m.on('click', e => { const f = at(e); if (!f) return this.opt.onPlace(null); const c = f.geometry.type === 'Point' ? f.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat], P = f.properties; this.opt.onPlace(/^(mine|stops)/.test(f.layer.id) ? { mine: P.id } : /^near/.test(f.layer.id) ? { near: P.id } : { name: P['name:en'] || P.name_en || P.name || '', kind: String(P.subclass || P.class || '').replace(/_/g, ' '), lat: c[1], lng: c[0] }); });
+        const at = e => { const have = ['found', 'found-name', 'mine', 'mine-name', 'stops', 'near', 'near-name'].concat(RANKS.map(r => 'at' + r[0]), this.poi || []).filter(id => m.getLayer(id)), p = e.point, g = 9; return this.ready ? m.queryRenderedFeatures([[p.x - g, p.y - g], [p.x + g, p.y + g]], { layers: have }).sort((a, b) => have.indexOf(a.layer.id) - have.indexOf(b.layer.id))[0] : null; };
+        m.on('click', e => { const f = at(e); if (!f) return this.opt.onPlace(null); const c = f.geometry.type === 'Point' ? f.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat], P = f.properties; this.opt.onPlace(/^(mine|stops)/.test(f.layer.id) ? { mine: P.id } : /^near/.test(f.layer.id) ? { near: P.id } : /^found/.test(f.layer.id) ? { found: +P.id } : /^at\d/.test(f.layer.id) ? { atlas: P.i } : { name: P['name:en'] || P.name_en || P.name || '', kind: String(P.subclass || P.class || '').replace(/_/g, ' '), lat: c[1], lng: c[0] }); });
         m.on('mousemove', e => { m.getCanvas().style.cursor = at(e) ? 'pointer' : ''; }); m.on('moveend', () => this.opt.onMove && this.opt.onMove());
       }
+      m.on('moveend', () => this.local());
       if (this.opt.onPick) m.on('click', e => this.opt.onPick(e.lngLat.lat, e.lngLat.lng));
       this.ro = new ResizeObserver(() => m.resize()); this.ro.observe(b); this.paint();
+    }
+    // ----- every business, and the number on every door -----
+    addPlaces(m, L, fc) {
+      const A = window.Atlas, under = m.getLayer('highway-name-path') ? 'highway-name-path' : undefined; if (!A || this.opt.places === false) return;
+      m.addSource('doors', { type: 'geojson', data: fc, attribution: 'Addresses: US DOT' }); m.addLayer({ id: 'doors', type: 'symbol', source: 'doors', minzoom: 16.4, layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 16.4, 10, 19, 13], 'text-padding': 1 }, paint: { 'text-color': '#7a7f88', 'text-halo-color': '#fff', 'text-halo-width': 1.2 } }, under);
+      m.addSource('atlas', { type: 'geojson', data: fc, maxzoom: 15, buffer: 32, attribution: 'Places: Overture Maps' });
+      for (const [r, z] of RANKS.slice().reverse()) m.addLayer({ id: 'at' + r, type: 'symbol', source: 'atlas', minzoom: z, filter: ['==', ['get', 'r'], r], layout: { 'icon-image': ['concat', 'p-', ['get', 'k'], '-', ['get', 'g']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.8, 16, 1], 'icon-padding': 1, 'symbol-sort-key': ['get', 's'], 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11.5, 17, 13.5], 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.95, 'text-justify': 'auto', 'text-max-width': 8.5, 'text-optional': true, 'text-padding': 2 }, paint: { 'text-color': ['match', ['get', 'g']].concat(...Object.entries(GROUP), ['#4a5568']), 'text-halo-color': '#fff', 'text-halo-width': 1.7 } }, under);
+      A.places().then(() => { if (this.dead) return; for (const [k, g] of A.icons()) this.badge(m, k, g); dotsJson = dotsJson || A.points(); m.getSource('atlas').setData(dotsJson); this.full = true; this.hush(); this.local(); }).catch(() => {});
+    }
+    // A colored disc with the white picture for that kind of place
+    badge(m, k, g) {
+      const id = 'p-' + k + '-' + g; if (m.hasImage(id)) return; const plain = k === 'circle', R = plain ? 9 : 17, W = R * 2 + 4, c = document.createElement('canvas'); c.width = c.height = W; const x = c.getContext('2d'), q = W / 2;
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(q, q, R + 2, 0, 7); x.fill(); x.fillStyle = GROUP[g] || '#4a5568'; x.beginPath(); x.arc(q, q, R, 0, 7); x.fill();
+      const s = !plain && (m.getImage(k) || m.getImage(k + '_11')); if (s) { const d = s.data, t = document.createElement('canvas'); t.width = d.width; t.height = d.height; const y = t.getContext('2d'), o = y.createImageData(d.width, d.height); for (let i = 0; i < d.data.length; i += 4) { o.data[i] = o.data[i + 1] = o.data[i + 2] = 255; const dark = (225 - (d.data[i] + d.data[i + 1] + d.data[i + 2]) / 3) / 100; o.data[i + 3] = d.data[i + 3] * Math.max(0, Math.min(1, dark)); } y.putImageData(o, 0, 0); const f = Math.min(23 / d.width, 23 / d.height); x.drawImage(t, q - d.width * f / 2, q - d.height * f / 2, d.width * f, d.height * f); }
+      m.addImage(id, x.getImageData(0, 0, W, W), { pixelRatio: 2 });
+    }
+    // Places already shown as ours are not labelled twice
+    hush() { const m = this.live, v = this.view; if (!m || !this.ready || !this.full) return; const ids = [...(v.twins || [])], key = ids.length + ':' + ids.reduce((a, b) => a + b, 0) + (v.pets ? 'p' : ''); if (key === this.hushed) return; this.hushed = key; for (const [r] of RANKS) m.setFilter('at' + r, ['all', ['==', ['get', 'r'], r]].concat(ids.length ? [['!', ['in', ['get', 'i'], ['literal', ids]]]] : [], v.pets ? [['!=', ['get', 'g'], 'pet']] : [])); }
+    // Our own copy of the area takes over from the stock business names, and doors get their numbers up close
+    local() {
+      const m = this.live, A = window.Atlas; if (!m || !this.ready || !A || !m.getSource('doors')) return; const c = m.getCenter(), here = A.has({ lat: c.lat, lng: c.lng }), z = m.getZoom();
+      if (this.full && here !== this.here) { this.here = here; for (const id of this.poi) if (!/transit/.test(id)) try { m.setLayoutProperty(id, 'visibility', here ? 'none' : 'visible'); } catch (e) {} }
+      if (z < 16.2 || !here) return; A.numbers().then(() => { if (this.dead) return; const b = m.getBounds(), f = 0.0015; m.getSource('doors').setData({ type: 'FeatureCollection', features: A.houses({ s: b.getSouth() - f, n: b.getNorth() + f, w: b.getWest() - f, e: b.getEast() + f }).map(h => ({ type: 'Feature', properties: { n: String(h.n) }, geometry: { type: 'Point', coordinates: [h.lng, h.lat] } })) }); }).catch(() => {});
     }
     pinEl(p) {
       const b = el('pin ' + (p.kind || ''), 'button'); b.type = 'button'; b.textContent = p.label || ''; b.setAttribute('aria-label', p.title); b.title = p.title;
@@ -75,7 +122,7 @@
           return mk;
         });
         const draw = (id, l) => this.live.getSource(id).setData({ type: 'FeatureCollection', features: l && l.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: l } }] : [] });
-        if (this.ready) { draw('road', line); draw('plan', v.plan); this.dots('mine', v.mine || []); this.dots('near', v.near || []); this.dots('stops', v.stops || []); }
+        if (this.ready) { draw('road', line); draw('plan', v.plan); this.dots('mine', v.mine || []); this.dots('near', v.near || []); this.dots('stops', v.stops || []); this.dots('found', (v.found || []).map((o, i) => ({ id: i, name: o.name || o.address, lat: o.lat, lng: o.lng }))); this.hush(); }
       }
       const key = v.pins.filter(p => !p.gone).map(p => p.lat.toFixed(4) + p.lng.toFixed(4)).sort().join() || 'all' + (v.mine || []).length;
       if (key !== this.fitKey) { this.fitKey = key; this.fit(); } else if (this.plain) this.drawPlain();
@@ -83,13 +130,14 @@
     bounds() { let a = this.view.pins.filter(p => !p.gone); if (!a.length) a = (this.view.mine || []).concat(this.view.pins); if (!a.length) return null; const X = a.map(p => p.lng), Y = a.map(p => p.lat); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }
     fit() {
       const b = this.bounds();
-      if (this.live) { if (b) this.live.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 46, maxZoom: 14, animate: this.ready && !still(), duration: 500 }); }
+      if (this.live) { if (b) this.live.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 46, maxZoom: this.opt.onPick ? 16.5 : 14, animate: this.ready && !still(), duration: 500 }); }
       else if (this.plain) {
         const r = this.box.getBoundingClientRect(), P = this.plain; if (!r.width) return;
         if (b) { const w = Math.max(wx(b[2]) - wx(b[0]), 2e-5), h = Math.max(wy(b[1]) - wy(b[3]), 2e-5); P.s = Math.min((r.width - 92) / w, (r.height - 92) / h, 256 * 2 ** 15); P.x = (wx(b[0]) + wx(b[2])) / 2; P.y = (wy(b[1]) + wy(b[3])) / 2; }
         this.drawPlain();
       }
     }
+    spread(list) { if (!list.length) return; if (list.length === 1) return this.focus(list[0].lat, list[0].lng, 15); const X = list.map(p => p.lng), Y = list.map(p => p.lat), b = [[Math.min(...X), Math.min(...Y)], [Math.max(...X), Math.max(...Y)]]; if (this.live) this.live.fitBounds(b, { padding: { top: 120, bottom: 60, left: 50, right: 60 }, maxZoom: 15, duration: still() ? 0 : 500 }); else this.focus((b[0][1] + b[1][1]) / 2, (b[0][0] + b[1][0]) / 2); }
     focus(lat, lng, near) { if (this.live) this.live.easeTo({ center: [lng, lat], zoom: Math.max(this.live.getZoom(), near || 12), duration: still() ? 0 : 500 }); else if (this.plain) { this.plain.x = wx(lng); this.plain.y = wy(lat); this.drawPlain(); } }
 
     // ----- plain -----

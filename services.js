@@ -56,6 +56,9 @@
   };
 
   // ---------- finding places ----------
+  // Inside the 45 minutes around Tulsa the app has its own copy of every business, corner and address (atlas.js); the web is the backup
+  const A = window.Atlas, local = p => !!A && (!p || A.has(p)), OTHER = /,\s*(?!OK\b)(A[LKZR]|C[AOT]|DE|FL|GA|HI|I[DLNA]|K[SY]|LA|M[EDAINSOT]|N[EVHJMYCD]|O[HR]|PA|RI|S[CD]|T[NX]|UT|V[TA]|W[AVIY])\b/;
+  const zoneBox = () => '&bounded=1&viewbox=' + [A.BOX.w, A.BOX.n, A.BOX.e, A.BOX.s].join(',');
   function census(address) { // answers script requests only, no key needed; US street addresses
     return new Promise((ok, no) => {
       const cb = 'd100geo' + Math.random().toString(36).slice(2), s = document.createElement('script');
@@ -74,14 +77,17 @@
     return { name: r.name || '', address: line || r.display_name, lat: +r.lat, lng: +r.lon, phone: x.phone || x['contact:phone'] || '', website: x.website || x['contact:website'] || '', rawHours: raw, hours: raw ? E.parseHours(raw, { osm: true }) : null, hoursChecked: x['check_date:opening_hours'] || x.check_date || '', kind: String(r.type || '').replace(/_/g, ' ') };
   }
   const Find = {
-    async search(q, near) {
-      let box = ''; if (near) box = '&viewbox=' + [near.lng - 0.8, near.lat + 0.6, near.lng + 0.8, near.lat - 0.6].map(v => v.toFixed(3)).join(',');
+    // Many answers, closest first. total says how many there are in all
+    async search(q, near, max) {
+      const here = local(near) && !OTHER.test(q); if (here) try { await A.all(); const r = A.search(q, near, max || 60); if (r.list.length) { r.list.total = r.total; return r.list; } } catch (e) {}
+      let box = ''; if (here) box = zoneBox(); else if (near) box = '&viewbox=' + [near.lng - 0.8, near.lat + 0.6, near.lng + 0.8, near.lat - 0.6].map(v => v.toFixed(3)).join(',');
       return (await findGate(() => getJson(NOM + '?format=jsonv2&addressdetails=1&extratags=1&limit=6&countrycodes=us&q=' + encodeURIComponent(q) + box))).map(place);
     },
-    async address(text) {
+    async address(text, near) {
       let down = 0;
+      if (local(near) && !OTHER.test(text)) try { await A.numbers(); const r = A.address(text, near, 1)[0]; if (r && r.sure && r.o < 110) return Object.assign({ exact: true }, r); } catch (e) {}
       try { const r = await census(text); if (r) return r; } catch (e) { down++; }
-      try { const r = await Find.search(text); if (r[0]) return r[0]; } catch (e) { down++; }
+      try { const r = await Find.search(text, near); if (r[0] && !r[0].town && !r[0].street) return r[0]; } catch (e) { down++; }
       if (down === 2) throw new Error('offline');
       return null;
     }
@@ -90,9 +96,11 @@
   const NKEY = 'dream100.near', KINDS = { veterinary: 'Vet', animal_boarding: 'Boarding', animal_shelter: 'Rescue', animal_training: 'Training', pet: 'Pet store', pet_grooming: 'Groomer', dog_park: 'Dog park' };
   let near = { list: [], areas: [] }; try { const n = JSON.parse(localStorage.getItem(NKEY)); if (n && n.at > Date.now() - 14 * 864e5) near = n; } catch (e) {}
   const inside = (a, b) => a.s >= b.s && a.n <= b.n && a.w >= b.w && a.e <= b.e;
+  const mid = a => ({ lat: (a.s + a.n) / 2, lng: (a.w + a.e) / 2 });
   const Near = {
-    down: false, busy: false, list: () => near.list, has: a => near.areas.some(b => inside(a, b)),
+    down: false, busy: false, list: () => A && A.ready() ? A.pets().concat(near.list.filter(x => !A.has(x))) : near.list, has: a => (A && A.ready() && A.has(mid(a))) || near.areas.some(b => inside(a, b)),
     async load(a) { // a = {s, w, n, e}
+      if (A && A.has(mid(a)) && !A.ready()) { Near.busy = true; try { await A.places(); } catch (e) {} Near.busy = false; if (A.ready()) return true; }
       if (Near.has(a) || Near.busy) return false; Near.busy = true; Near.down = false;
       const box = '(' + [a.s, a.w, a.n, a.e].map(v => v.toFixed(3)).join(',') + ')', q = '[out:json][timeout:40];(nwr["amenity"~"^(veterinary|animal_boarding|animal_shelter|animal_training)$"]' + box + ';nwr["shop"~"^(pet|pet_grooming)$"]' + box + ';nwr["leisure"="dog_park"]["name"]' + box + ';);out center tags;';
       try {
@@ -108,8 +116,10 @@
   };
   // The street address at a spot, and whatever is known about the place there
   Find.at = async (p, name) => {
-    let hit = null; if (name) try { const b = '&bounded=1&viewbox=' + [p.lng - 0.004, p.lat + 0.004, p.lng + 0.004, p.lat - 0.004].map(v => v.toFixed(5)).join(','), r = (await findGate(() => getJson(NOM + '?format=jsonv2&addressdetails=1&extratags=1&limit=3&q=' + encodeURIComponent(name) + b))).map(place); hit = r.sort((a, c) => E.haversine(a, p) - E.haversine(c, p))[0] || null; } catch (e) {}
+    let hit = null, door = null; if (local(p)) try { await Promise.all([A.places(), A.numbers()]); door = A.at(p); } catch (e) {}
+    if (name) try { const b = '&bounded=1&viewbox=' + [p.lng - 0.004, p.lat + 0.004, p.lng + 0.004, p.lat - 0.004].map(v => v.toFixed(5)).join(','), r = (await findGate(() => getJson(NOM + '?format=jsonv2&addressdetails=1&extratags=1&limit=3&q=' + encodeURIComponent(name) + b))).map(place); hit = r.sort((a, c) => E.haversine(a, p) - E.haversine(c, p))[0] || null; } catch (e) {}
     if (hit && /^\d/.test(hit.address)) return hit;
+    if (door) return Object.assign(hit || { name: name || '', phone: '', website: '', hours: null, kind: '' }, { address: door.address });
     const r = place(await findGate(() => getJson(NOM.replace('/search', '/reverse') + '?format=jsonv2&addressdetails=1&extratags=1&zoom=18&lat=' + p.lat + '&lon=' + p.lng))); return hit ? Object.assign(hit, { address: r.address }) : Object.assign(r, { name: name || '', phone: '', website: '', hours: null, kind: '' });
   };
   window.Drive = Drive; window.Find = Find; window.Near = Near;

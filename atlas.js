@@ -2,7 +2,7 @@
    Places: Overture Maps Foundation. Addresses: US DOT National Address Database. Streets: OpenStreetMap contributors. */
 (function () {
   'use strict';
-  const E = window.Engine, V = '2026-12-16c', BOX = { s: 35.55, n: 36.8, w: -96.62, e: -95.12 }, MI = 1609.34;
+  const E = window.Engine, V = '2026-12-16e', BOX = { s: 35.55, n: 36.8, w: -96.62, e: -95.12 }, MI = 1609.34;
   const has = p => !!p && p.lat > BOX.s && p.lat < BOX.n && p.lng > BOX.w && p.lng < BOX.e, far = (a, b, c, d) => { const y = (a - c) * 111195, x = (b - d) * 89800; return Math.sqrt(y * y + x * x); };
   let P = null, A = null, C = null; const got = {};
   const file = n => fetch('atlas/' + n + '.json?v=' + V).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
@@ -48,7 +48,7 @@
 
   const WORDS = { street: 'St', avenue: 'Ave', av: 'Ave', road: 'Rd', drive: 'Dr', boulevard: 'Blvd', place: 'Pl', court: 'Ct', lane: 'Ln', circle: 'Cir', terrace: 'Ter', trail: 'Trl', parkway: 'Pkwy', highway: 'Hwy', expressway: 'Expy', turnpike: 'Tpke' };
   // One way of writing every address: "8126 East 126th Street S Ste 4" becomes "8126 E 126th St Ste 4"
-  const neat = a => { const m = /^(\d+[A-Z]?) (.+?)( (?:Ste|Suite|Unit|Apt|Bldg|#).*)?$/i.exec(a.replace(/\s*[,(].*$/, '').replace(/\.(?= |$)/g, '')); if (!m) return a.replace(/,.*$/, ''); let w = m[2].split(' '); w = w.map((x, i) => { const l = x.toLowerCase(); return i && WORDS[l] ? WORDS[l] : i === 0 && w.length > 2 && /^(north|south|east|west)$/.test(l) ? x[0].toUpperCase() : i && i === w.length - 1 && w.length > 2 && /^(north|south|east|west)$/.test(l) ? x[0].toUpperCase() : x.replace(/^(\d+)(St|Nd|Rd|Th)$/, (_, n, o) => n + o.toLowerCase()); }); return m[1] + ' ' + tidy(w.join(' ')) + (m[3] || ''); };
+  const neat = a => { const m = /^(\d+[A-Z]?) (.+?)( (?:Ste|Suite|Unit|Apt|Bldg|#).*)?$/i.exec(a.replace(/\s*[,(].*$/, '').replace(/\.(?= |$)/g, '')); if (!m) return a.replace(/,.*$/, ''); let w = m[2].split(' '); w = w.map((x, i) => { const l = x.toLowerCase(); return i && WORDS[l] ? WORDS[l] : i === 0 && w.length > 2 && /^(north|south|east|west)$/.test(l) ? x[0].toUpperCase() : i && i === w.length - 1 && w.length > 2 && /^(north|south|east|west)$/.test(l) ? x[0].toUpperCase() : x.replace(/^(\d+)(St|Nd|Rd|Th)$/, (_, n, o) => n + o.toLowerCase()); }); return m[1] + ' ' + tidy(w.join(' ')) + (m[3] || '').replace(/^( Ste \S+)\1$/, '$1'); };
 
   const Atlas = {
     BOX, has, ready: () => !!P, numbersReady: () => !!A,
