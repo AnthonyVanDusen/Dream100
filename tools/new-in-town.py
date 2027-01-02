@@ -60,6 +60,15 @@ door = lambda a: (re.match(r'(\d+)\s', a) or ['', ''])[1]
 near = lambda a, b, d: abs(a['lat'] - b['lat']) * 111 < d and abs(a['lng'] - b['lng']) * 90 < d
 
 
+LIKE = {'Vet': r"vet|animal|\bpet|dvm|clinic|hospital|equine|paw|\bcat|\bdog", 'Pet store': r"\bpet|paw|\bdog|\bcats?\b|feed|suppl|aqua|fish|reef|axolotl|wag|animal|tractor|critter|bird|reptile"}
+BREED = r"kennel|shepherd|pupp(y|ies)|doodle|golden|dachshund|aussie|gun dog|retriever|bulldog|\branch$|equestrian|horses?\b|jersey|k-?9|train"
+
+
+def doubt(r):  # the map sometimes files breeders and farms under vets and pet stores; the website lists those apart
+    n = r['n'].lower()
+    return r['t'] in LIKE and (not re.search(LIKE[r['t']], n) or (r['t'] == 'Pet store' and bool(re.search(BREED, n))))
+
+
 def fresh(now, known):
     ids = {k['id'] for k in known}; tel = {k['p'] for k in known if k['p']}; got = []
     for r in now:
@@ -79,9 +88,9 @@ def main():
         say('nothing newer than', new); site['checked'] = today; dump(OUT, site); return
     if not known and old: known = read(old)
     now = read(new); got = fresh(now, known); say('new since', old, ':', len(got))
-    for g in got: say('  ', g['t'], '|', g['n'], '|', g['a'], '|', g['l'], '|', g['c'])
+    for g in got: say('  ', '?' if doubt(g) else ' ', g['t'], '|', g['n'], '|', g['a'], '|', g['l'], '|', g['c'])
     have = {k['id'] for k in known}; known += [r for r in now if r['id'] not in have]
-    site['batches'] = [dict(release=new, before=old, at=today, list=[{k: g[k] for k in ('id', 'n', 't', 'a', 'l', 'z', 'p', 'w', 'lat', 'lng')} for g in got])] + site['batches'][:5]
+    site['batches'] = [dict(release=new, before=old, at=today, list=[{k: g[k] for k in ('id', 'n', 't', 'a', 'l', 'z', 'p', 'w', 'lat', 'lng')} | ({'q': 1} if doubt(g) else {}) for g in got])] + site['batches'][:5]
     site.update(release=new, checked=today); dump(OUT, site); dump(KNOWN, [{k: r[k] for k in ('id', 'n', 't', 'p', 'a', 'lat', 'lng')} for r in known])
 
 
