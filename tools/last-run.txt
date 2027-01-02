@@ -1,0 +1,49 @@
+releases ['2026-11-18.0', '2026-12-16.0']
+2026-11-18.0 columns ['id', 'geometry', 'confidence', 'websites', 'emails', 'socials', 'phones', 'brand', 'addresses', 'names', 'sources', 'operating_status', 'basic_category', 'taxonomy', 'version', 'bbox', 'theme', 'type']
+2026-11-18.0 pet places 496
+2026-12-16.0 columns ['id', 'geometry', 'confidence', 'websites', 'emails', 'socials', 'phones', 'brand', 'addresses', 'names', 'sources', 'operating_status', 'basic_category', 'taxonomy', 'version', 'bbox', 'theme', 'type']
+2026-12-16.0 pet places 540
+new since 2026-11-18.0 : 43
+   Groomer | Wags to Riches Dog Grooming | 1675 E Highway 62 | Fort Gibson | 0.77
+   Groomer | Sam’s Signature Dog Grooming | 801 E 6th St | Okmulgee | 0.86
+   Vet | Petfolk Veterinary & Urgent Care - South Tulsa | 9110 S Yale Ave | Tulsa | 0.95
+   Groomer | Golden Groomer | 7222 E 151st St S Ste I | Bixby | 0.77
+   Pet store | Bixby Farm and Ranch Supplies | 16614 S Memorial Dr | Bixby | 0.99
+   Groomer | Elite Doodles Premier Dog & Cat Grooming | 6333 E 120th Ct | Tulsa | 0.77
+   Vet | Bixby Small Animal Hospital | 8108 E 117th St S | Bixby | 0.77
+   Groomer | Toe Beans Cat Grooming and Boarding | 1811 S Aspen Ave | Broken Arrow | 0.77
+   Pet store | Axolotls Tulsa-BA | 6438 S Elm Pl | Broken Arrow | 0.66
+   Pet store | Lake Dog and Their People Broken Arrow | 1605 S Main St | Broken Arrow | 0.77
+   Vet | CST Veterinary Services | 35794 E 191st St S | Porter | 0.92
+   Pet store | German Shepherd Dogs | 100 S Ohio Ave | Drumright | 0.77
+   Pet store | Watts Farm Kennel | 12668 S 401st West Ave | Bristow | 0.77
+   Pet store | Keystone German Shepherd Kennel | 3961 S 48 Highway | Mannford | 0.77
+   Groomer | Dirty Dawg's Grooming | 741 S Mission St | Sapulpa | 0.77
+   Vet | Armor Exotic Farm | 37472 W Highway 16 | Bristow | 0.77
+   Groomer | Merlene's Clip N Dip | 6702 S Lewis Ave Ste C | Tulsa | 0.77
+   Boarding | Pawsitively Reliable Pet Sitters | 3730 E 43rd Pl | Tulsa | 0.77
+   Pet store | Wagology Shop | 5341 E 41st St | Tulsa | 0.77
+   Pet store | Tail Waggers Pet Supplies | 4950 S 79th East Ave | Tulsa | 0.77
+   Pet store | Painted S Ranch | 18380 E 630 Rd | Inola | 0.77
+   Vet | Acadia Veterinary Hospital | 5202 E 11th St | Tulsa | 0.77
+   Groomer | Paw Paw's Pet Grooming | 1410 N Mingo Rd | Tulsa | 0.77
+   Groomer | Shampooch Dog Spa | 1603 N Highway 66 | Catoosa | 0.77
+   Vet | CEFCO | 16313 E 590 Rd | Inola | 0.77
+   Vet | Courtney Farms Registered Jerseys | 6999 S 428 | Chouteau | 0.77
+   Pet store | Allen Brothers Feed and Supply | 129 E 5th St | Pawhuska | 0.92
+   Vet | Mitchell Performance Horses and Horse Training | 66665 E 5700 Rd | Terlton | 0.77
+   Boarding | Howl at the Moon Dog Lodge | 33815 W Basin Rd | Mannford | 0.92
+   Groomer | Ward's Glamour Pupps | 230 E 13th St | Hominy | 0.57
+   Vet | DK FARMS | 3780 N 33rd West Ave | Tulsa | 0.8
+   Pet store | Stoic K9 | 1105 N Peoria Ave | Tulsa | 0.77
+   Pet store | Osage Hills Equestrian Center | 10593 N 68th West Ave | Skiatook | 0.77
+   Groomer | The Hound Lounge | 108 N Tallchief St | Skiatook | 0.6
+   Pet store | Tractor Supply Co. | 3403 Southeast Washington Blvd | Bartlesville | 0.92
+   Pet store | Dirty Paws Dog Spa | 611 Wc Rogers Blvd | Skiatook | 0.92
+   Groomer | Nothing Fancy Pet Grooming | 335 S Elm St | Oologah | 0.77
+   Vet | Price Performance Horses | 4493 S 4087 Rd | Talala | 0.66
+   Boarding | Sunny Acres Boarding Kennel | 401320 W 2200 Rd | Bartlesville | 0.77
+   Pet store | DWH Glorious Goldens' | 332 E 10th St | Claremore | 0.77
+   Pet store | Elite Puppies of Oklahoma-Mini Dachshunds, Mini Aussies and Shiba Inus | 6000 S 4210 Rd | Chelsea | 0.77
+   Pet store | By His Grace Gun Dogs | 13451 S 4200 Rd | Claremore | 0.77
+   Pet store | Buck U Ranch | 5497 E 430 Rd | Adair | 0.77
