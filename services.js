@@ -98,7 +98,7 @@
   const inside = (a, b) => a.s >= b.s && a.n <= b.n && a.w >= b.w && a.e <= b.e;
   const mid = a => ({ lat: (a.s + a.n) / 2, lng: (a.w + a.e) / 2 });
   const Near = {
-    down: false, busy: false, list: () => A && A.ready() ? A.pets().concat(near.list.filter(x => !A.has(x))) : near.list, has: a => (A && A.ready() && A.has(mid(a))) || near.areas.some(b => inside(a, b)),
+    down: false, busy: false, list: () => Fresh.extra().concat(A && A.ready() ? A.pets().concat(near.list.filter(x => !A.has(x))) : near.list), has: a => (A && A.ready() && A.has(mid(a))) || near.areas.some(b => inside(a, b)),
     async load(a) { // a = {s, w, n, e}
       if (A && A.has(mid(a)) && !A.ready()) { Near.busy = true; try { await A.places(); } catch (e) {} Near.busy = false; if (A.ready()) return true; }
       if (Near.has(a) || Near.busy) return false; Near.busy = true; Near.down = false;
@@ -114,6 +114,20 @@
       } catch (e) { Near.busy = false; Near.down = true; return false; }
     }
   };
+  /* New in town: once a month the website's own GitHub compares the newest open map with the one before it (tools/new-in-town.py)
+     and leaves what wasn't there last time in new-in-town.json. */
+  const Fresh = {
+    data: null, list: [], at: 0,
+    async load() {
+      if (Fresh.at > Date.now() - 36e5) return Fresh.data; Fresh.at = Date.now();
+      try { const r = await fetch('new-in-town.json', { cache: 'no-cache' }); if (!r.ok) return null; Fresh.data = await r.json(); } catch (e) { Fresh.at = 0; return null; }
+      if (A) try { await Promise.all([A.places(), A.numbers()]); } catch (e) {}
+      Fresh.list = (Fresh.data.batches || []).flatMap(b => (b.list || []).map(x => { const g = { id: 'nw' + x.id, name: x.n.replace(/\u2019/g, "'"), type: x.t, pet: true, address: [A && x.a ? A.neat(x.a) : x.a, x.l, ['OK', x.z].filter(Boolean).join(' ')].filter(Boolean).join(', '), lat: x.lat, lng: x.lng, phone: E.fmtPhone(x.p), website: x.w, hours: null, since: b.before, release: b.release, seenOn: b.at, unsure: !!x.q }; const d = A && A.numbersReady() && A.exact(g); return d ? Object.assign(g, { lat: d.lat, lng: d.lng }) : g; }));
+      Fresh.more = null; return Fresh.data;
+    },
+    // The ones the map's own list doesn't have yet, so they still show up as dots and in searches
+    more: null, extra() { if (Fresh.more) return Fresh.more; if (!Fresh.list.length) return []; if (!A || !A.ready()) return Fresh.list; const P = A.pets(); return Fresh.more = Fresh.list.filter(f => !P.some(p => Math.abs(p.lat - f.lat) < 0.012 && Math.abs(p.lng - f.lng) < 0.015 && ((f.phone && p.phone === f.phone) || E.nameKey(p.name) === E.nameKey(f.name)))); }
+  };
   // The street address at a spot, and whatever is known about the place there
   Find.at = async (p, name) => {
     let hit = null, door = null; if (local(p)) try { await Promise.all([A.places(), A.numbers()]); door = A.at(p); } catch (e) {}
@@ -122,5 +136,5 @@
     if (door) return Object.assign(hit || { name: name || '', phone: '', website: '', hours: null, kind: '' }, { address: door.address });
     const r = place(await findGate(() => getJson(NOM.replace('/search', '/reverse') + '?format=jsonv2&addressdetails=1&extratags=1&zoom=18&lat=' + p.lat + '&lon=' + p.lng))); return hit ? Object.assign(hit, { address: r.address }) : Object.assign(r, { name: name || '', phone: '', website: '', hours: null, kind: '' });
   };
-  window.Drive = Drive; window.Find = Find; window.Near = Near;
+  window.Drive = Drive; window.Find = Find; window.Near = Near; window.Fresh = Fresh;
 })();

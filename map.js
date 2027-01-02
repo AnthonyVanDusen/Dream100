@@ -63,10 +63,12 @@
         m.addLayer({ id: 'road-b', type: 'line', source: 'road', layout: round, paint: { 'line-color': '#121212', 'line-width': 7 } });
         m.addLayer({ id: 'road-c', type: 'line', source: 'road', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffdd2e', 'line-width': 1.8, 'line-dasharray': [3, 2.4] } });
         if (text) this.addPlaces(m, L, fc);
-        for (const [id, fill, ring] of [['near', '#ffffff', '#2a46a5'], ['mine', ['match', ['get', 'mood'], 'love', '#ffdd2e', 'like', '#fff3a8', 'no', '#c1121f', '#ffffff'], '#121212']]) {
+        for (const [id, fill, ring] of [['near', '#ffffff', '#2a46a5'], ['mine', ['match', ['get', 'mood'], 'love', '#ffdd2e', 'like', '#fff3a8', 'no', '#c1121f', 'v0', '#2fa84f', 'v1', '#ffdd2e', 'v2', '#c1121f', 'vx', '#b9bec6', '#ffffff'], '#121212']]) {
           m.addSource(id, { type: 'geojson', data: fc }); m.addLayer({ id, type: 'circle', source: id, minzoom: id === 'near' ? 11 : 0, paint: { 'circle-radius': id === 'near' ? ['interpolate', ['linear'], ['zoom'], 11, 2.6, 13, 5.5, 16, 9] : ['interpolate', ['linear'], ['zoom'], 9, 4, 13, 7, 16, 10], 'circle-color': fill, 'circle-stroke-color': ring, 'circle-stroke-width': 2.2 } });
           if (text) m.addLayer({ id: id + '-name', type: 'symbol', source: id, minzoom: id === 'near' ? 12.6 : 10.8, layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 16, 15], 'text-anchor': 'top', 'text-offset': [0, 0.75], 'text-max-width': 9, 'text-optional': true }, paint: { 'text-color': id === 'near' ? '#223b90' : '#121212', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } });
         }
+        // Last visited longer ago than last month: a white center as well as red, so it reads without telling red from green
+        m.addLayer({ id: 'mine-old', type: 'circle', source: 'mine', filter: ['==', ['get', 'mood'], 'v2'], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 1.3, 13, 2.3, 16, 3.4], 'circle-color': '#fff' } });
         m.addSource('stops', { type: 'geojson', data: fc }); if (text) m.addLayer({ id: 'stops', type: 'symbol', source: 'stops', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 1.5], 'text-max-width': 9 }, paint: { 'text-color': '#121212', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
         m.addSource('found', { type: 'geojson', data: fc }); m.addLayer({ id: 'found', type: 'circle', source: 'found', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 6, 14, 9], 'circle-color': '#d3202f', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.4 } });
         if (text) m.addLayer({ id: 'found-name', type: 'symbol', source: 'found', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.95, 'text-justify': 'auto', 'text-max-width': 10, 'text-optional': true }, paint: { 'text-color': '#9a0f1c', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
@@ -172,7 +174,7 @@
       const d = (v.path || []).map((c, i) => (i ? 'L' : 'M') + X(c[0]).toFixed(1) + ' ' + Y(c[1]).toFixed(1)).join('');
       P.svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
       P.svg.innerHTML = d ? '<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="' + d + '" stroke="#fff" stroke-width="10"/><path d="' + d + '" stroke="#121212" stroke-width="7"/><path d="' + d + '" stroke="#ffdd2e" stroke-width="1.8" stroke-dasharray="6 5" stroke-linecap="butt"/></g>' : '';
-      P.pins.replaceChildren(...(v.mine || []).filter(o => !v.pins.some(p => p.id === o.id)).map(o => ({ id: o.id, lat: o.lat, lng: o.lng, label: o.mood === 'no' ? '\u00d7' : '', kind: o.mood === 'no' ? 'avoid dot' : 'dot', title: o.name })).concat(v.pins.slice().reverse()).map(p => { const e = this.pinEl(p); e.style.left = X(p.lng) + 'px'; e.style.top = Y(p.lat) + 'px'; return e; }));
+      P.pins.replaceChildren(...(v.mine || []).filter(o => !v.pins.some(p => p.id === o.id)).map(o => ({ id: o.id, lat: o.lat, lng: o.lng, label: o.mood === 'no' ? '\u00d7' : '', kind: o.mood === 'no' ? 'avoid dot' : 'dot' + (/^v/.test(o.mood) ? ' ' + o.mood : ''), title: o.name })).concat(v.pins.slice().reverse()).map(p => { const e = this.pinEl(p); e.style.left = X(p.lng) + 'px'; e.style.top = Y(p.lat) + 'px'; return e; }));
     }
   }
   window.RouteMap = RouteMap;

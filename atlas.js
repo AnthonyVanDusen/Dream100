@@ -51,7 +51,7 @@
   const neat = a => { const m = /^(\d+[A-Z]?) (.+?)( (?:Ste|Suite|Unit|Apt|Bldg|#).*)?$/i.exec(a.replace(/\s*[,(].*$/, '').replace(/\.(?= |$)/g, '')); if (!m) return a.replace(/,.*$/, ''); let w = m[2].split(' '); w = w.map((x, i) => { const l = x.toLowerCase(); return i && WORDS[l] ? WORDS[l] : i === 0 && w.length > 2 && /^(north|south|east|west)$/.test(l) ? x[0].toUpperCase() : i && i === w.length - 1 && w.length > 2 && /^(north|south|east|west)$/.test(l) ? x[0].toUpperCase() : x.replace(/^(\d+)(St|Nd|Rd|Th)$/, (_, n, o) => n + o.toLowerCase()); }); return m[1] + ' ' + tidy(w.join(' ')) + (m[3] || '').replace(/^( Ste \S+)\1$/, '$1'); };
 
   const Atlas = {
-    BOX, has, ready: () => !!P, numbersReady: () => !!A,
+    BOX, has, neat, ready: () => !!P, numbersReady: () => !!A,
     places: () => once('p', async () => {
       const d = await file('places'), n = d.n.split('\n'), c = d.c.split(' '), K = d.cats.map(k => { const l = LOOK.find(x => x[0].test(k)) || [0, '', 'quiet', HIDE.test(k) ? 9 : k ? 5 : 6]; return { k, t: say(k), pet: PETS[k] || '', icon: l[1], g: PETS[k] ? 'pet' : l[2], r: HIDE.test(k) ? 9 : l[3] }; });
       P = { n, a: d.a.split('\n'), p: d.p.split('\n'), w: d.w.split('\n'), q: d.q, y: sums(d.y), x: sums(d.x), c: Uint16Array.from(c), l: Uint16Array.from(d.l.split(' ')), z: Uint16Array.from(d.z.split(' ')), cats: K, cit: d.cit.map(s => s === s.toUpperCase() ? s.toLowerCase().replace(/\b[a-z]/g, m => m.toUpperCase()) : s), zip: d.zip, size: n.length, low: null };
